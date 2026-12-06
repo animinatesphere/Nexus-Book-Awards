@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-navy: #0B1C2D;
+  --color-navy-light: #142B42;
+  --color-gold: #C59B27;
+  --color-gold-light: #E2BE53;
+  --color-gold-dark: #9E7918;
+  --color-cream: #FAF8F4;
+  --color-sand: #F1ECE1;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-cream);
+    color: #111827;
+  }
+
+  h1, h2, h3, .font-serif {
+    font-family: var(--font-serif);
+  }
+}
+
+/* ───────────── Motion system ───────────── */
+
+/* Scroll reveal (see components/Motion.jsx) */
+.reveal {
+  opacity: 0;
+  transition: opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: opacity, transform;
+}
+.reveal-up { transform: translateY(32px); }
+.reveal-left { transform: translateX(-40px); }
+.reveal-right { transform: translateX(40px); }
+.reveal-zoom { transform: scale(0.94); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+/* Hero entrance (runs on page load) */
+@keyframes hero-in {
+  from { opacity: 0; transform: translateY(22px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+.hero-in { opacity: 0; animation: hero-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+
+@keyframes kenburns {
+  from { transform: scale(1.04) translate3d(0, 0, 0); }
+  to { transform: scale(1.16) translate3d(-1.5%, -1%, 0); }
+}
+.animate-kenburns { animation: kenburns 24s ease-in-out infinite alternate; }
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+.animate-float { animation: float 6s ease-in-out infinite; }
+.animate-float-slow { animation: float 10s ease-in-out infinite; }
+.animate-float-delay { animation: float 7s ease-in-out 1.2s infinite; }
+
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.animate-spin-slow { animation: spin-slow 28s linear infinite; }
+
+@keyframes marquee { to { transform: translateX(-50%); } }
+.animate-marquee { animation: marquee 40s linear infinite; }
+.marquee-pause:hover .animate-marquee { animation-play-state: paused; }
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.text-shimmer {
+  background: linear-gradient(110deg, #E2BE53 20%, #FFF4C9 40%, #E2BE53 60%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 5s linear infinite;
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(197, 155, 39, 0.55); }
+  100% { box-shadow: 0 0 0 16px rgba(197, 155, 39, 0); }
+}
+.animate-pulse-ring { animation: pulse-ring 2.2s ease-out infinite; }
+
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.is-visible .grow-x { animation: grow-x 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.grow-x { transform: scaleX(0); transform-origin: left; }
+
+/* Card hover lift used site-wide */
+.lift { transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.35s, border-color 0.35s; }
+.lift:hover { transform: translateY(-6px); box-shadow: 0 22px 45px -18px rgba(11, 28, 45, 0.35); }
+
+/* Book cover 3D tilt */
+.book-3d { transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); transform: perspective(900px) rotateY(-12deg); }
+.group:hover .book-3d { transform: perspective(900px) rotateY(0deg) translateY(-6px); }
+
+/* Subtle paper grain for cream sections */
+.paper {
+  background-image: radial-gradient(rgba(158, 121, 24, 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .hero-in { opacity: 1 !important; transform: none !important; filter: none !important; animation: none !important; transition: none !important; }
+  .animate-kenburns, .animate-float, .animate-float-slow, .animate-float-delay,
+  .animate-spin-slow, .animate-marquee, .text-shimmer, .animate-pulse-ring { animation: none !important; }
+  .grow-x { transform: none; }
+}
