@@ -7,7 +7,7 @@ import { FAQS, SITE_INFO } from './nexusContent';
  *
  * Set VITE_SITE_URL in Vercel once you have your own domain.
  */
-export const SITE_URL = (import.meta.env?.VITE_SITE_URL || 'https://nexus-book-awards.vercel.app').replace(/\/$/, '');
+export const SITE_URL = (import.meta.env?.VITE_SITE_URL || 'https://www.nexusbookawards.com').replace(/\/$/, '');
 export const SITE_NAME = 'Nexus Book Awards';
 export const DEFAULT_IMAGE = '/og-image.jpg';
 
