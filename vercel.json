@@ -18,7 +18,7 @@
     },
     {
       "source": "/(.*)",
-      "destination": "/spa.html"
+      "destination": "/spa"
     }
   ],
   "functions": {
