@@ -1,18 +1,28 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Mail, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Award, Mail, CheckCircle2, ArrowRight, Instagram } from 'lucide-react';
 import { SITE_INFO } from '../data/nexusContent';
 import { IMAGES } from '../data/images';
+import MedallionBadge from './MedallionBadge';
+import { api } from '../lib/api';
+import { openCookieSettings } from '../lib/consent';
 
 export default function Footer() {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
 
-  const handleSubscribe = (e) => {
+  const [error, setError] = useState('');
+
+  const handleSubscribe = async (e) => {
     e.preventDefault();
-    if (email.trim()) {
+    if (!email.trim()) return;
+    setError('');
+    try {
+      await api('/newsletter', { method: 'POST', body: { email: email.trim() } });
       setSubscribed(true);
       setEmail('');
+    } catch (err) {
+      setError(err.message);
     }
   };
 
@@ -34,12 +44,17 @@ export default function Footer() {
               Open to traditionally published, independently published, and self-published authors worldwide (2017–2027 copyright).
             </p>
           </div>
+          <div className="flex items-center gap-6 shrink-0">
+          <div className="hidden md:block animate-float">
+            <MedallionBadge tier="Gold" size="sm" />
+          </div>
           <Link
             to="/enter"
             className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-[#C59B27] hover:bg-[#E2BE53] text-[#0B1C2D] font-bold uppercase tracking-wider text-sm transition-all shadow-lg shrink-0 animate-pulse-ring hover:-translate-y-0.5"
           >
             Enter Now <ArrowRight className="w-4 h-4" />
           </Link>
+          </div>
         </div>
       </div>
 
@@ -70,6 +85,17 @@ export default function Footer() {
             >
               <Mail className="w-4 h-4" /> {SITE_INFO.email}
             </a>
+            <div className="mt-4 flex items-center gap-2">
+              <a
+                href={SITE_INFO.socials.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Nexus Book Awards on Instagram"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-full border border-white/20 text-sm text-white/85 hover:border-[#E2BE53] hover:text-[#E2BE53] transition-colors"
+              >
+                <Instagram className="w-4 h-4" /> @nexusbookawards
+              </a>
+            </div>
           </div>
 
           {/* Col 2: Site Map */}
@@ -132,13 +158,18 @@ export default function Footer() {
                 >
                   Sign Up for Newsletter &gt;
                 </button>
+                {error && <p className="text-xs text-red-300">{error}</p>}
               </form>
             )}
           </div>
         </div>
 
         <div className="mt-12 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/60">
-          <p>© {new Date().getFullYear()} Nexus Book Awards. All rights reserved.</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <p>© {new Date().getFullYear()} Nexus Book Awards. All rights reserved.</p>
+            <Link to="/cookies" className="hover:text-[#E2BE53] transition-colors">Cookie Policy</Link>
+            <button type="button" onClick={openCookieSettings} className="hover:text-[#E2BE53] transition-colors">Cookie settings</button>
+          </div>
           <p>
             Official Submissions: <span className="text-white/80">{SITE_INFO.email}</span>
           </p>

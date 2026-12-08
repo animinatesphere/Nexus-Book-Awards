@@ -43,7 +43,9 @@ export function Reveal({ as: Tag = 'div', variant = 'up', delay = 0, className =
 /** Counts up from 0 to `to` when visible. */
 export function CountUp({ to, duration = 1600, prefix = '', suffix = '', decimals = 0 }) {
   const [ref, inView] = useInView({ threshold: 0.4 });
-  const [value, setValue] = useState(0);
+  // Start at the final number so pre-rendered HTML (and search engines) show the real value;
+  // the count-up animation runs from 0 once the number scrolls into view.
+  const [value, setValue] = useState(to);
 
   useEffect(() => {
     if (!inView) return;

@@ -9,7 +9,20 @@ import {
   Plus,
   Trash2,
   Mail,
+  Loader2,
+  Globe,
+  Instagram,
+  Facebook,
+  Twitter,
+  Music2,
+  Youtube,
+  Linkedin,
+  AtSign,
+  BookOpen,
+  ShoppingBag,
+  ChevronDown,
 } from 'lucide-react';
+import { api, uploadFile, formatMoney } from '../lib/api';
 import {
   CORE_LITERARY_AWARDS,
   CATEGORY_GROUPS,
@@ -19,6 +32,32 @@ import {
 import PageHero from '../components/PageHero';
 import { Reveal, Photo } from '../components/Motion';
 import { IMAGES } from '../data/images';
+import MedallionBadge from '../components/MedallionBadge';
+
+// Social profile fields. The first five always show; the rest sit behind "More profiles".
+// Authors can paste a full link (even one copied from the app) or just type @handle.
+const SOCIAL_FIELDS = [
+  { key: 'website', label: 'Website', icon: Globe, placeholder: 'https://yourwebsite.com' },
+  { key: 'instagram', label: 'Instagram', icon: Instagram, placeholder: 'Paste link or @handle' },
+  { key: 'facebook', label: 'Facebook', icon: Facebook, placeholder: 'Paste your page or profile link' },
+  { key: 'x', label: 'Twitter / X', icon: Twitter, placeholder: 'Paste link or @handle' },
+  { key: 'tiktok', label: 'TikTok', icon: Music2, placeholder: 'Paste link or @handle' },
+  { key: 'youtube', label: 'YouTube', icon: Youtube, placeholder: 'Paste link or @channel', more: true },
+  { key: 'linkedin', label: 'LinkedIn', icon: Linkedin, placeholder: 'Paste your profile link', more: true },
+  { key: 'threads', label: 'Threads', icon: AtSign, placeholder: 'Paste link or @handle', more: true },
+  { key: 'goodreads', label: 'Goodreads', icon: BookOpen, placeholder: 'Paste your Goodreads author link', more: true },
+  { key: 'amazonAuthor', label: 'Amazon Author Page', icon: ShoppingBag, placeholder: 'Paste your Amazon author link', more: true },
+];
+const EMPTY_SOCIALS = Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, '']));
+
+const SUBMITTER_OPTIONS = [
+  ['author', 'I am the author'],
+  ['agent', 'Literary agent'],
+  ['publisher', 'Publisher'],
+  ['publicist', 'Publicist'],
+  ['family', 'Family member'],
+  ['other', 'Someone else on the author’s behalf'],
+];
 
 const ALL_CATEGORY_OPTIONS = [
   ...CORE_LITERARY_AWARDS.map((c) => `Core Award: ${c.title}`),
@@ -35,22 +74,31 @@ export default function Enter() {
   const [categoryPicker, setCategoryPicker] = useState(ALL_CATEGORY_OPTIONS[0]);
   const [isAudiobook, setIsAudiobook] = useState(false);
   const [humanAuthoredConfirmed, setHumanAuthoredConfirmed] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(null); // { reference, totalCents, categories } once saved
+  const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState({ label: '', value: 0 });
+  const [error, setError] = useState('');
+  const [files, setFiles] = useState({ manuscript: null, cover: null, author_photo: null });
+  const [socials, setSocials] = useState(EMPTY_SOCIALS);
+  const [showMoreSocials, setShowMoreSocials] = useState(false);
+  const [consentPublicPage, setConsentPublicPage] = useState(true);
 
   const [formData, setFormData] = useState({
     authorName: '',
+    penName: '',
+    submitterRelationship: 'author',
+    submitterName: '',
     email: '',
     phone: '',
     bookTitle: '',
     subtitle: '',
-    publisherType: 'Independent / Self-Published',
+    publisherType: 'Self-Published',
     copyrightYear: '2026',
     isbn: '',
     editionTarget: DEADLINES[0].edition,
     synopsis: '',
     authorBio: '',
     purchaseLinks: '',
-    websiteAndSocials: '',
     audiobookGiftCode: '',
     manuscriptFileName: '',
     coverFileName: '',
@@ -83,17 +131,95 @@ export default function Enter() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleFileChange = (fieldName, e) => {
+  const FILE_LIMITS_MB = { manuscript: 50, cover: 15, author_photo: 15 };
+  const FILE_FIELD = { manuscript: 'manuscriptFileName', cover: 'coverFileName', author_photo: 'authorPhotoName' };
+
+  const handleFileChange = (kind, e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setFormData((prev) => ({ ...prev, [fieldName]: file.name }));
+    if (!file) return;
+    if (file.size > FILE_LIMITS_MB[kind] * 1024 * 1024) {
+      setError(`“${file.name}” is larger than ${FILE_LIMITS_MB[kind]} MB. Please choose a smaller file.`);
+      e.target.value = '';
+      return;
+    }
+    setError('');
+    setFiles((prev) => ({ ...prev, [kind]: file }));
+    setFormData((prev) => ({ ...prev, [FILE_FIELD[kind]]: file.name }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!isAudiobook && !files.manuscript) return setError('Please choose your PDF or ePub book file.');
+    if (!files.cover) return setError('Please upload your book cover image.');
+    if (!files.author_photo) return setError('Please upload your author photo.');
+
+    setSubmitting(true);
+    try {
+      // 1. Upload files one by one, showing progress.
+      const toUpload = Object.entries(files).filter(([kind, f]) => f && !(isAudiobook && kind === 'manuscript'));
+      const totalBytes = toUpload.reduce((n, [, f]) => n + f.size, 0) || 1;
+      let doneBytes = 0;
+      const uploaded = [];
+      for (const [kind, file] of toUpload) {
+        const label = { manuscript: 'book file', cover: 'cover image', author_photo: 'author photo' }[kind];
+        const ref = await uploadFile(file, kind, (p) =>
+          setProgress({ label: `Uploading ${label}…`, value: (doneBytes + p * file.size) / totalBytes })
+        );
+        doneBytes += file.size;
+        uploaded.push(ref);
+      }
+
+      // 2. Save the entry. The server emails the author and the admin team.
+      setProgress({ label: 'Saving your entry…', value: 1 });
+      const result = await api('/submissions', {
+        method: 'POST',
+        body: {
+          authorName: formData.authorName,
+          penName: formData.penName,
+          subtitle: formData.subtitle,
+          submitterRelationship: formData.submitterRelationship,
+          submitterName: formData.submitterRelationship === 'author' ? '' : formData.submitterName,
+          email: formData.email,
+          phone: formData.phone,
+          bookTitle: formData.bookTitle,
+          publisherType: formData.publisherType,
+          copyrightYear: Number(formData.copyrightYear),
+          isbn: formData.isbn,
+          editionTarget: formData.editionTarget,
+          categories: selectedCategories,
+          synopsis: formData.synopsis,
+          authorBio: formData.authorBio,
+          purchaseLinks: formData.purchaseLinks,
+          socials: Object.fromEntries(Object.entries(socials).filter(([, v]) => v.trim())),
+          consentPublicPage,
+          isAudiobook,
+          audiobookGiftCode: formData.audiobookGiftCode,
+          humanAuthored: humanAuthoredConfirmed,
+          files: uploaded,
+        },
+      });
+
+      // 3. Off to Flutterwave if online payment is enabled, otherwise show the confirmation.
+      if (result.paymentUrl) {
+        window.location.assign(result.paymentUrl);
+        return;
+      }
+      setSubmitted(result);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+      setProgress({ label: '', value: 0 });
     }
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    setSubmitted(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const resetForm = () => {
+    setSubmitted(null);
+    setFiles({ manuscript: null, cover: null, author_photo: null });
+    setFormData((prev) => ({ ...prev, bookTitle: '', subtitle: '', isbn: '', synopsis: '', audiobookGiftCode: '', manuscriptFileName: '', coverFileName: '', authorPhotoName: '' }));
+    setHumanAuthoredConfirmed(false);
   };
 
   return (
@@ -102,31 +228,40 @@ export default function Enter() {
         crumb="Enter"
         eyebrow="Official online nomination portal"
         title="Enter the 2027 Nexus Book Awards"
-        subtitle={`Submit your book in one or multiple categories (${SITE_INFO.entryFee} per entry via ${SITE_INFO.paymentGateway}). Every entry gets an initial quality screening, with a full refund if declined at that stage.`}
+        subtitle="Submit your book in one or more categories. Every entry gets a fair initial screening by our team, followed by review from our panel of judges."
         image={IMAGES.typewriter}
       />
 
       <Reveal as="section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
         {submitted ? (
           <div className="max-w-3xl mx-auto bg-white rounded-2xl p-8 sm:p-12 border border-[#C59B27] shadow-xl text-center space-y-6">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-9 h-9" />
+            <div className="relative w-fit mx-auto">
+              <MedallionBadge tier="Gold" size="md" />
+              <span className="absolute -right-1 bottom-2 w-11 h-11 rounded-full bg-emerald-600 text-white flex items-center justify-center ring-4 ring-white">
+                <CheckCircle2 className="w-6 h-6" />
+              </span>
             </div>
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#9E7918]">
-              Nomination &amp; Flutterwave Checkout Ready
+              Entry {submitted?.reference}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0B1C2D]">
               Thank You, {formData.authorName || 'Author'}!
             </h2>
             <p className="text-gray-700 leading-relaxed">
               Your nomination for <strong className="text-[#0B1C2D]">“{formData.bookTitle}”</strong> across{' '}
-              <strong>{selectedCategories.length}</strong>{' '}
-              {selectedCategories.length === 1 ? 'category' : 'categories'} (Total:{' '}
-              <strong>${totalFee}</strong> via Flutterwave) has been prepared.
+              <strong>{submitted?.categories.length}</strong>{' '}
+              {submitted?.categories.length === 1 ? 'category' : 'categories'} has been received. We’ve sent a
+              confirmation to <strong>{formData.email}</strong>.
             </p>
             <div className="bg-[#FAF8F4] rounded-xl p-6 text-left border border-gray-200 space-y-2 text-sm">
               <p>
-                <strong>Selected Categories:</strong> {selectedCategories.join(' • ')}
+                <strong>Entry reference:</strong> {submitted?.reference}
+              </p>
+              <p>
+                <strong>Selected Categories:</strong> {submitted?.categories.join(' • ')}
+              </p>
+              <p>
+                <strong>Total:</strong> {submitted && formatMoney(submitted.totalCents)} (payment pending; our team will be in touch if you haven’t paid yet)
               </p>
               <p>
                 <strong>Target Publication Cycle:</strong> {formData.editionTarget}
@@ -140,7 +275,7 @@ export default function Enter() {
               </p>
             </div>
             <button
-              onClick={() => setSubmitted(false)}
+              onClick={resetForm}
               className="px-6 py-3 rounded bg-[#0B1C2D] text-[#E2BE53] font-bold text-xs uppercase tracking-wider"
             >
               Submit Another Book
@@ -168,7 +303,7 @@ export default function Enter() {
                   >
                     {DEADLINES.map((d) => (
                       <option key={d.edition} value={d.edition}>
-                        {d.edition} — Deadline: {d.deadline} ({d.fee})
+                        {d.edition} — Deadline: {d.deadline}
                       </option>
                     ))}
                   </select>
@@ -234,10 +369,47 @@ export default function Enter() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Author / Entrant Full Name *
+                    <label htmlFor="submitterRelationship" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                      Who is submitting this book? *
+                    </label>
+                    <select
+                      id="submitterRelationship"
+                      name="submitterRelationship"
+                      value={formData.submitterRelationship}
+                      onChange={handleChange}
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm bg-white focus:outline-none focus:border-[#0B1C2D]"
+                    >
+                      {SUBMITTER_OPTIONS.map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {formData.submitterRelationship !== 'author' && (
+                    <div>
+                      <label htmlFor="submitterName" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                        Your Full Name *
+                      </label>
+                      <input
+                        id="submitterName"
+                        type="text"
+                        name="submitterName"
+                        required
+                        value={formData.submitterName}
+                        onChange={handleChange}
+                        placeholder="The person filling in this form"
+                        className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="authorName" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                      Author&apos;s Full Name *
                     </label>
                     <input
+                      id="authorName"
                       type="text"
                       name="authorName"
                       required
@@ -248,10 +420,28 @@ export default function Enter() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Email Address *
+                    <label htmlFor="penName" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                      Pen Name <span className="normal-case tracking-normal font-normal text-gray-500">(optional)</span>
                     </label>
                     <input
+                      id="penName"
+                      type="text"
+                      name="penName"
+                      value={formData.penName}
+                      onChange={handleChange}
+                      placeholder="If the book is published under another name"
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                      {formData.submitterRelationship === 'author' ? 'Email Address *' : 'Your Email Address *'}
+                    </label>
+                    <input
+                      id="email"
                       type="email"
                       name="email"
                       required
@@ -260,15 +450,31 @@ export default function Enter() {
                       placeholder="you@example.com"
                       className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
                     />
+                    <p className="text-[11px] text-gray-500 mt-1">We send the confirmation and all results to this address.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="phone" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                      Contact Phone
+                    </label>
+                    <input
+                      id="phone"
+                      type="tel"
+                      name="phone"
+                      value={formData.phone}
+                      onChange={handleChange}
+                      placeholder="+234 800 000 0000"
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
+                    />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                    <label htmlFor="bookTitle" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
                       Book Title *
                     </label>
                     <input
+                      id="bookTitle"
                       type="text"
                       name="bookTitle"
                       required
@@ -279,10 +485,28 @@ export default function Enter() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                    <label htmlFor="subtitle" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                      Subtitle <span className="normal-case tracking-normal font-normal text-gray-500">(optional)</span>
+                    </label>
+                    <input
+                      id="subtitle"
+                      type="text"
+                      name="subtitle"
+                      value={formData.subtitle}
+                      onChange={handleChange}
+                      placeholder="e.g., A Memoir of Lagos"
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label htmlFor="publisherType" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
                       Publishing Path
                     </label>
                     <select
+                      id="publisherType"
                       name="publisherType"
                       value={formData.publisherType}
                       onChange={handleChange}
@@ -294,14 +518,12 @@ export default function Enter() {
                       <option>Publisher Submitting on Behalf of Author</option>
                     </select>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                    <label htmlFor="copyrightYear" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
                       Copyright Year (2017–2027) *
                     </label>
                     <select
+                      id="copyrightYear"
                       name="copyrightYear"
                       value={formData.copyrightYear}
                       onChange={handleChange}
@@ -324,19 +546,6 @@ export default function Enter() {
                       value={formData.isbn}
                       onChange={handleChange}
                       placeholder="Not required"
-                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Contact Phone
-                    </label>
-                    <input
-                      type="tel"
-                      name="phone"
-                      value={formData.phone}
-                      onChange={handleChange}
-                      placeholder="+1 (555) 000-0000"
                       className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
                     />
                   </div>
@@ -372,34 +581,71 @@ export default function Enter() {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Book Purchase Links (Amazon, Retailers)
-                    </label>
-                    <input
-                      type="text"
-                      name="purchaseLinks"
-                      value={formData.purchaseLinks}
-                      onChange={handleChange}
-                      placeholder="https://amazon.com/..."
-                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Author Website, Blog &amp; Social Media
-                    </label>
-                    <input
-                      type="text"
-                      name="websiteAndSocials"
-                      value={formData.websiteAndSocials}
-                      onChange={handleChange}
-                      placeholder="https://yourwebsite.com | @handle"
-                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                    Book Purchase Links (Amazon, Retailers)
+                  </label>
+                  <input
+                    type="text"
+                    name="purchaseLinks"
+                    value={formData.purchaseLinks}
+                    onChange={handleChange}
+                    placeholder="https://amazon.com/… (separate several links with a space)"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
+                  />
                 </div>
+
+                <fieldset className="space-y-3">
+                  <legend className="block text-xs font-bold uppercase tracking-wider text-gray-700">
+                    Author Website &amp; Social Media <span className="normal-case tracking-normal font-normal text-gray-500">(optional)</span>
+                  </legend>
+                  <p className="text-xs text-gray-500 -mt-1">
+                    Paste the link straight from the app, or just type your @handle. These appear on your author page if your book is honoured.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {SOCIAL_FIELDS.filter((f) => !f.more || showMoreSocials).map(({ key, label, icon: Icon, placeholder }) => (
+                      <label key={key} className="block">
+                        <span className="sr-only">{label}</span>
+                        <span className="flex items-center rounded-lg border border-gray-300 focus-within:border-[#0B1C2D] bg-white overflow-hidden">
+                          <span className="flex items-center gap-1.5 pl-3 pr-2 text-xs font-semibold text-[#0B1C2D] whitespace-nowrap min-w-[7.5rem]">
+                            <Icon className="w-4 h-4 text-[#9E7918]" aria-hidden="true" /> {label}
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="url"
+                            autoComplete="off"
+                            value={socials[key]}
+                            onChange={(e) => setSocials((prev) => ({ ...prev, [key]: e.target.value }))}
+                            placeholder={placeholder}
+                            maxLength={300}
+                            className="flex-1 min-w-0 px-3 py-2.5 text-sm focus:outline-none border-l border-gray-200"
+                          />
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {!showMoreSocials && (
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreSocials(true)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#9E7918] hover:underline"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" /> More profiles (YouTube, LinkedIn, Threads, Goodreads, Amazon)
+                    </button>
+                  )}
+                </fieldset>
+
+                <label className="flex items-start gap-3 p-4 rounded-xl bg-[#FAF8F4] border border-gray-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={consentPublicPage}
+                    onChange={(e) => setConsentPublicPage(e.target.checked)}
+                    className="mt-1 rounded border-gray-300"
+                  />
+                  <span className="text-xs sm:text-sm text-gray-700 leading-relaxed">
+                    <strong className="text-[#0B1C2D]">Feature my book if it wins.</strong> If my book is awarded, Nexus Book Awards may publish a book page and author page showing my cover, synopsis, biography, author photo, purchase links and the social profiles above. My email and phone number are never shown.
+                  </span>
+                </label>
               </div>
 
               {/* Step 3: Files & Artwork Uploads */}
@@ -444,7 +690,7 @@ export default function Enter() {
                     </label>
                     <label className="flex items-center justify-between px-4 py-3 rounded-lg border-2 border-dashed border-gray-300 hover:border-[#0B1C2D] cursor-pointer bg-[#FAF8F4]">
                       <span className="text-sm text-gray-700">
-                        {formData.manuscriptFileName || 'Choose .pdf or .epub manuscript file...'}
+                        {formData.manuscriptFileName || 'Choose .pdf or .epub file (max 50 MB)…'}
                       </span>
                       <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0B1C2D] text-white text-xs font-semibold">
                         <Upload className="w-3.5 h-3.5" /> Browse
@@ -452,7 +698,7 @@ export default function Enter() {
                       <input
                         type="file"
                         accept=".pdf,.epub"
-                        onChange={(e) => handleFileChange('manuscriptFileName', e)}
+                        onChange={(e) => handleFileChange('manuscript', e)}
                         className="hidden"
                       />
                     </label>
@@ -471,8 +717,8 @@ export default function Enter() {
                       <Upload className="w-4 h-4 text-[#0B1C2D] shrink-0" />
                       <input
                         type="file"
-                        accept="image/*"
-                        onChange={(e) => handleFileChange('coverFileName', e)}
+                        accept="image/jpeg,image/png,image/webp,image/tiff"
+                        onChange={(e) => handleFileChange('cover', e)}
                         className="hidden"
                       />
                     </label>
@@ -489,8 +735,8 @@ export default function Enter() {
                       <Upload className="w-4 h-4 text-[#0B1C2D] shrink-0" />
                       <input
                         type="file"
-                        accept="image/*"
-                        onChange={(e) => handleFileChange('authorPhotoName', e)}
+                        accept="image/jpeg,image/png,image/webp,image/tiff"
+                        onChange={(e) => handleFileChange('author_photo', e)}
                         className="hidden"
                       />
                     </label>
@@ -511,20 +757,45 @@ export default function Enter() {
                   </span>
                 </label>
 
+                {error && (
+                  <div role="alert" className="flex items-start gap-2 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">
+                    <AlertCircle className="w-5 h-5 shrink-0" /> <span>{error}</span>
+                  </div>
+                )}
+
+                {submitting && (
+                  <div className="space-y-2" aria-live="polite">
+                    <div className="flex justify-between text-xs font-semibold text-[#0B1C2D]">
+                      <span>{progress.label || 'Preparing…'}</span>
+                      <span>{Math.round(progress.value * 100)}%</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#C59B27] to-[#E2BE53] transition-[width] duration-300"
+                        style={{ width: `${Math.max(4, progress.value * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  className="w-full py-4 rounded-lg bg-[#C59B27] hover:bg-[#9E7918] text-[#0B1C2D] hover:text-white font-bold uppercase tracking-wider text-sm transition-colors shadow-lg flex items-center justify-center gap-2"
+                  disabled={submitting}
+                  className="w-full py-4 rounded-lg bg-[#C59B27] hover:bg-[#9E7918] text-[#0B1C2D] hover:text-white font-bold uppercase tracking-wider text-sm transition-colors shadow-lg flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-wait"
                 >
-                  <CreditCard className="w-5 h-5" />
-                  Proceed to Flutterwave Payment — ${totalFee}
+                  {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <CreditCard className="w-5 h-5" />}
+                  {submitting ? 'Submitting your entry…' : `Submit Entry & Pay — $${totalFee}`}
                 </button>
               </div>
             </form>
 
             {/* Right Sticky Summary Sidebar */}
             <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-28">
-              <div className="bg-[#0B1C2D] text-white rounded-2xl p-7 shadow-xl border border-[#C59B27]/40 space-y-5">
-                <h3 className="font-serif text-2xl font-bold text-[#E2BE53]">
+              <div className="relative bg-[#0B1C2D] text-white rounded-2xl p-7 pt-16 mt-12 shadow-xl border border-[#C59B27]/40 space-y-5">
+                <div className="absolute -top-12 left-1/2 -translate-x-1/2">
+                  <MedallionBadge tier="Gold" size="sm" />
+                </div>
+                <h3 className="font-serif text-2xl font-bold text-[#E2BE53] text-center">
                   Nomination Summary
                 </h3>
 

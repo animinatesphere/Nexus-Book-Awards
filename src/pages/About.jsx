@@ -106,9 +106,9 @@ export default function About() {
               Modus Operandi
             </h2>
             <p className="text-gray-700 mt-3 leading-relaxed">
-              All authors are invited to nominate their books through our website. This requires the payment of a processing fee of{' '}
-              <strong>{SITE_INFO.entryFee}</strong> payable through the{' '}
-              <strong>{SITE_INFO.paymentGateway}</strong> payment gateway. The processing fee supports the promotional, administrative and operational aspects of Nexus Book Awards and covers the following:
+              All authors are invited to nominate their books through our website. Each entry carries a processing fee (see the{' '}
+              <Link to="/guidelines" className="text-[#9E7918] font-semibold hover:underline">Submission Guidelines</Link>), paid securely through{' '}
+              <strong>{SITE_INFO.paymentGateway}</strong>. The processing fee supports the promotional, administrative and operational aspects of Nexus Book Awards and covers the following:
             </p>
           </Reveal>
 

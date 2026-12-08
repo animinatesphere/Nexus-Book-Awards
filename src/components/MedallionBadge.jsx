@@ -1,59 +1,48 @@
 import React from 'react';
-import { Award } from 'lucide-react';
 
-export default function MedallionBadge({
-  tier = 'Gold',
-  size = 'md',
-  year = '2027',
-}) {
-  const palettes = {
-    Gold: {
-      outer: 'from-[#F6E299] via-[#C59B27] to-[#8C6810]',
-      inner: 'from-[#0B1C2D] to-[#162F49]',
-      text: 'text-[#F6E299]',
-      ring: 'border-[#F6E299]/60',
-    },
-    Silver: {
-      outer: 'from-[#F3F4F6] via-[#9CA3AF] to-[#4B5563]',
-      inner: 'from-[#0B1C2D] to-[#162F49]',
-      text: 'text-[#E5E7EB]',
-      ring: 'border-[#E5E7EB]/60',
-    },
-    Bronze: {
-      outer: 'from-[#F3C6A5] via-[#B87333] to-[#6E3F14]',
-      inner: 'from-[#0B1C2D] to-[#162F49]',
-      text: 'text-[#F3C6A5]',
-      ring: 'border-[#F3C6A5]/60',
-    },
-  };
+/*
+ * Official Nexus Book Award seal (artwork in /public/images/medals).
+ * A soft light sweep passes over the seal; it's clipped to the seal's shape
+ * using the image itself as a CSS mask, so it never spills onto the background.
+ */
+const SIZES = {
+  xs: 'w-14 h-14',
+  sm: 'w-24 h-24',
+  md: 'w-36 h-36',
+  lg: 'w-48 h-48',
+  xl: 'w-60 h-60 sm:w-72 sm:h-72',
+};
 
-  const p = palettes[tier] || palettes.Gold;
+export const MEDAL_SRC = {
+  Gold: '/images/medals/gold.webp',
+  Silver: '/images/medals/silver.webp',
+  Bronze: '/images/medals/bronze.webp',
+};
 
-  const dimensions = {
-    sm: 'w-20 h-20 text-[9px]',
-    md: 'w-32 h-32 text-xs',
-    lg: 'w-44 h-44 text-sm',
-  }[size];
+export default function MedallionBadge({ tier = 'Gold', size = 'md', shine = true, className = '' }) {
+  const key = MEDAL_SRC[tier] ? tier : 'Gold';
+  const small = size === 'xs' || size === 'sm';
+  const src = small ? MEDAL_SRC[key].replace('.webp', '-sm.webp') : MEDAL_SRC[key];
 
   return (
-    <div
-      className={`relative rounded-full bg-gradient-to-br ${p.outer} p-2 shadow-xl flex items-center justify-center select-none ${dimensions}`}
-      aria-label={`Nexus Book Awards ${tier} Medallion`}
-    >
-      <div
-        className={`w-full h-full rounded-full bg-gradient-to-b ${p.inner} border-2 ${p.ring} flex flex-col items-center justify-center text-center px-2`}
-      >
-        <Award className={`w-5 h-5 mb-0.5 ${p.text}`} />
-        <span className={`font-serif font-bold tracking-widest uppercase leading-tight ${p.text}`}>
-          Nexus Book
-        </span>
-        <span className="text-[0.65em] uppercase tracking-[0.2em] text-white/80">
-          Awards • {year}
-        </span>
-        <span className={`mt-1 px-2 py-0.5 rounded-full bg-white/10 font-semibold uppercase tracking-wider text-[0.7em] ${p.text}`}>
-          {tier} Medalist
-        </span>
-      </div>
+    <div className={`relative shrink-0 select-none ${SIZES[size] || SIZES.md} ${className}`}>
+      <img
+        src={src}
+        alt={`Nexus Book Award ${key} Winner seal`}
+        width={small ? 320 : 640}
+        height={small ? 320 : 640}
+        loading="lazy"
+        decoding="async"
+        draggable="false"
+        className="w-full h-full object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.35)]"
+      />
+      {shine && (
+        <span
+          aria-hidden="true"
+          className="medal-shine absolute inset-0"
+          style={{ WebkitMaskImage: `url(${src})`, maskImage: `url(${src})` }}
+        />
+      )}
     </div>
   );
 }

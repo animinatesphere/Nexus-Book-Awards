@@ -1,0 +1,564 @@
+import { Router } from 'express';
+import crypto from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import { query, withTransaction } from '../db.js';
+import { config } from '../config.js';
+import { sendEmail } from '../email.js';
+import * as tpl from '../emailTemplates.js';
+import { rateLimit } from '../auth.js';
+import { paymentsEnabled, createCheckout, verifyTransaction } from '../payments.js';
+import { toPublicBook, publicName, extractLinks, extractHandles, fileUrl, MEDALS } from '../publicProfile.js';
+import { normaliseSocials, socialList, SOCIAL_PLATFORMS } from '../socials.js';
+
+const router = Router();
+
+/* ───────────── File uploads (chunked into Postgres) ───────────── */
+
+const ALLOWED_TYPES = {
+  manuscript: { ext: ['.pdf', '.epub'], mime: ['application/pdf', 'application/epub+zip', 'application/octet-stream', ''] },
+  cover: { ext: ['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'], mime: ['image/jpeg', 'image/png', 'image/webp', 'image/tiff'] },
+  author_photo: { ext: ['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'], mime: ['image/jpeg', 'image/png', 'image/webp', 'image/tiff'] },
+};
+
+const uploadInit = z.object({
+  kind: z.enum(['manuscript', 'cover', 'author_photo']),
+  filename: z.string().trim().min(1).max(200),
+  mimeType: z.string().max(100).default(''),
+  size: z.number().int().positive(),
+});
+
+router.post('/uploads', rateLimit({ key: 'upload', limit: 30, windowMs: 60 * 60 * 1000 }), async (req, res) => {
+  const body = uploadInit.parse(req.body);
+  const rules = ALLOWED_TYPES[body.kind];
+  const ext = body.filename.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] || '';
+  if (!rules.ext.includes(ext) || !rules.mime.includes(body.mimeType)) {
+    return res.status(400).json({ error: `File type not allowed. Use ${rules.ext.join(', ')}` });
+  }
+  if (body.size > config.maxUploadBytes[body.kind]) {
+    return res.status(400).json({ error: `File too large (max ${config.maxUploadBytes[body.kind] / 1024 / 1024} MB)` });
+  }
+
+  // Housekeeping: drop abandoned uploads that never got attached to an entry.
+  await query(`DELETE FROM files WHERE submission_id IS NULL AND created_at < now() - interval '1 day'`);
+
+  const totalChunks = Math.ceil(body.size / config.chunkBytes);
+  const uploadToken = crypto.randomBytes(24).toString('base64url');
+  const { rows } = await query(
+    `INSERT INTO files (kind, filename, mime_type, size_bytes, total_chunks, upload_token)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [body.kind, body.filename, body.mimeType || 'application/octet-stream', body.size, totalChunks, uploadToken]
+  );
+  res.status(201).json({ fileId: rows[0].id, uploadToken, chunkSize: config.chunkBytes, totalChunks });
+});
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a ?? ''));
+  const y = Buffer.from(String(b ?? ''));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+async function loadPendingFile(id, token) {
+  if (!z.uuid().safeParse(id).success) return null;
+  const { rows } = await query(`SELECT * FROM files WHERE id = $1`, [id]);
+  const file = rows[0];
+  if (!file || !safeEqual(file.upload_token, token)) return null;
+  return file.submission_id ? null : file; // can't modify a file already attached to an entry
+}
+
+const chunkBody = z.object({ token: z.string(), data: z.string().min(1) });
+
+router.put('/uploads/:id/chunks/:idx', async (req, res) => {
+  const { token, data } = chunkBody.parse(req.body);
+  const idx = Number(req.params.idx);
+  const file = await loadPendingFile(req.params.id, token);
+  if (!file) return res.status(404).json({ error: 'Upload not found' });
+  if (!Number.isInteger(idx) || idx < 0 || idx >= file.total_chunks) return res.status(400).json({ error: 'Bad chunk index' });
+  const buf = Buffer.from(data, 'base64');
+  if (buf.length > config.chunkBytes) return res.status(400).json({ error: 'Chunk too large' });
+  await query(
+    `INSERT INTO file_chunks (file_id, idx, data) VALUES ($1, $2, $3)
+     ON CONFLICT (file_id, idx) DO UPDATE SET data = EXCLUDED.data`,
+    [file.id, idx, buf]
+  );
+  res.json({ ok: true });
+});
+
+router.post('/uploads/:id/complete', async (req, res) => {
+  const file = await loadPendingFile(req.params.id, req.body?.token);
+  if (!file) return res.status(404).json({ error: 'Upload not found' });
+  const { rows } = await query(
+    `SELECT count(*)::int AS n, coalesce(sum(length(data)), 0)::bigint AS bytes FROM file_chunks WHERE file_id = $1`,
+    [file.id]
+  );
+  if (rows[0].n !== file.total_chunks || Number(rows[0].bytes) !== Number(file.size_bytes)) {
+    return res.status(400).json({ error: 'Upload incomplete, please try again' });
+  }
+  await query(`UPDATE files SET completed = true WHERE id = $1`, [file.id]);
+  res.json({ ok: true });
+});
+
+/* ───────────── Submissions ───────────── */
+
+const optionalText = (max) => z.string().trim().max(max).optional().default('');
+
+const submissionSchema = z
+  .object({
+    authorName: z.string().trim().min(2).max(150),
+    penName: optionalText(150),
+    subtitle: optionalText(300),
+    submitterRelationship: z.enum(['author', 'agent', 'publisher', 'publicist', 'family', 'other']).default('author'),
+    submitterName: optionalText(150),
+    email: z.email().max(200),
+    phone: optionalText(50),
+    bookTitle: z.string().trim().min(1).max(300),
+    publisherType: z.string().trim().min(1).max(100),
+    copyrightYear: z.coerce.number().int().min(2017).max(2027),
+    isbn: optionalText(40),
+    editionTarget: z.string().trim().min(1).max(100),
+    categories: z.array(z.string().trim().min(1).max(200)).min(1).max(30),
+    synopsis: z.string().trim().min(20).max(5000),
+    authorBio: z.string().trim().min(10).max(3000),
+    purchaseLinks: optionalText(1000),
+    websiteAndSocials: optionalText(1000),
+    isAudiobook: z.boolean().default(false),
+    audiobookGiftCode: optionalText(200),
+    humanAuthored: z.literal(true, { error: 'You must confirm the human creativity declaration' }),
+    consentPublicPage: z.boolean().default(false),
+    socials: z.partialRecord(z.enum(Object.keys(SOCIAL_PLATFORMS)), z.string().max(300)).optional().default({}),
+    files: z
+      .array(z.object({ fileId: z.uuid(), token: z.string().min(10) }))
+      .max(3)
+      .default([]),
+  })
+  .refine((d) => d.submitterRelationship === 'author' || d.submitterName, {
+    message: 'Please tell us your name, since you are submitting on the author’s behalf',
+    path: ['submitterName'],
+  })
+  .refine((d) => !d.isAudiobook || d.audiobookGiftCode, {
+    message: 'Audiobook entries need a platform gift code',
+    path: ['audiobookGiftCode'],
+  });
+
+router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 * 60 * 1000 }), async (req, res) => {
+  const d = submissionSchema.parse(req.body);
+  const categories = [...new Set(d.categories)];
+  const totalCents = categories.length * config.feePerEntryCents;
+
+  const { submission, files } = await withTransaction(async (db) => {
+    const year = new Date().getFullYear();
+    const { rows: seq } = await db.query(`SELECT nextval('submission_ref_seq') AS n`);
+    const reference = `NBA-${year}-${String(seq[0].n).padStart(5, '0')}`;
+    const txRef = `${reference}-${crypto.randomBytes(4).toString('hex')}`;
+
+    const { rows } = await db.query(
+      `INSERT INTO submissions (reference, author_name, email, phone, book_title, publisher_type, copyright_year, isbn,
+         edition_target, categories, synopsis, author_bio, purchase_links, website_and_socials, is_audiobook,
+         audiobook_gift_code, human_authored, fee_per_entry_cents, total_cents, currency, payment_tx_ref,
+         consent_public_page, social_links, pen_name, subtitle, submitter_relationship, submitter_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+       RETURNING *`,
+      [
+        reference, d.authorName, d.email, d.phone || null, d.bookTitle, d.publisherType, d.copyrightYear, d.isbn || null,
+        d.editionTarget, categories, d.synopsis, d.authorBio, d.purchaseLinks || null, d.websiteAndSocials || null,
+        d.isAudiobook, d.isAudiobook ? d.audiobookGiftCode : null, true, config.feePerEntryCents, totalCents,
+        config.currency, txRef, d.consentPublicPage, JSON.stringify(normaliseSocials(d.socials)),
+        d.penName || null, d.subtitle || null, d.submitterRelationship,
+        d.submitterRelationship === 'author' ? null : d.submitterName || null,
+      ]
+    );
+    const submission = rows[0];
+
+    // Attach the files this browser uploaded (token proves ownership).
+    const attached = [];
+    for (const f of d.files) {
+      const { rows: fr } = await db.query(
+        `UPDATE files SET submission_id = $1
+          WHERE id = $2 AND upload_token = $3 AND completed AND submission_id IS NULL
+          RETURNING id, kind, filename, size_bytes`,
+        [submission.id, f.fileId, f.token]
+      );
+      if (fr[0]) attached.push(fr[0]);
+    }
+    if (!d.isAudiobook && !attached.some((f) => f.kind === 'manuscript')) {
+      const err = new Error('Please upload your PDF or ePub book file');
+      err.status = 400;
+      throw err;
+    }
+
+    await db.query(
+      `INSERT INTO submission_events (submission_id, type, message) VALUES ($1, 'created', $2)`,
+      [submission.id, `Entry submitted online with ${categories.length} categor${categories.length === 1 ? 'y' : 'ies'} and ${attached.length} file(s)`]
+    );
+    return { submission, files: attached };
+  });
+
+  // Emails go out after the entry is safely saved. Awaited so they finish before
+  // the serverless function is frozen; failures are logged, not thrown.
+  const author = tpl.authorConfirmation(submission);
+  const admin = tpl.adminNewSubmission(submission, files);
+  await Promise.all([
+    sendEmail({ to: submission.email, ...author, template: 'author_confirmation', submissionId: submission.id }),
+    config.adminNotifyEmails.length
+      ? sendEmail({ to: config.adminNotifyEmails, ...admin, replyTo: submission.email, template: 'admin_new_submission', submissionId: submission.id })
+      : null,
+  ]);
+
+  let paymentUrl = null;
+  if (paymentsEnabled()) {
+    try {
+      paymentUrl = await createCheckout({ submission, redirectUrl: `${config.appUrl}/enter/complete` });
+    } catch (err) {
+      console.error('Flutterwave checkout failed:', err.message);
+    }
+  }
+
+  res.status(201).json({
+    reference: submission.reference,
+    totalCents: submission.total_cents,
+    categories: submission.categories,
+    paymentUrl,
+  });
+});
+
+/* ───────────── Payments ───────────── */
+
+async function markPaid(submission, tx, source) {
+  const { rows } = await query(
+    `UPDATE submissions SET payment_status = 'paid', payment_provider_id = $2, paid_at = now(), updated_at = now()
+      WHERE id = $1 AND payment_status <> 'paid' RETURNING *`,
+    [submission.id, String(tx.id)]
+  );
+  if (!rows[0]) return; // already marked paid (redirect + webhook both fire)
+  await query(`INSERT INTO submission_events (submission_id, type, message) VALUES ($1, 'payment', $2)`, [
+    submission.id,
+    `Payment of ${tx.currency} ${tx.amount} confirmed via Flutterwave (${source}, transaction ${tx.id})`,
+  ]);
+  const mail = tpl.paymentReceived(rows[0]);
+  await Promise.all([
+    sendEmail({ to: rows[0].email, ...mail, template: 'payment_received', submissionId: submission.id }),
+    config.adminNotifyEmails.length
+      ? sendEmail({ to: config.adminNotifyEmails, ...mail, subject: `[Paid] ${mail.subject}`, template: 'admin_payment_received', submissionId: submission.id })
+      : null,
+  ]);
+}
+
+router.post('/payments/verify', async (req, res) => {
+  const { txRef, transactionId } = z.object({ txRef: z.string().max(100), transactionId: z.string().max(50) }).parse(req.body);
+  const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [txRef]);
+  const submission = rows[0];
+  if (!submission) return res.status(404).json({ error: 'Entry not found' });
+  if (submission.payment_status === 'paid') return res.json({ paid: true, reference: submission.reference });
+  if (!paymentsEnabled()) return res.status(400).json({ error: 'Online payments are not enabled' });
+  const tx = await verifyTransaction(transactionId, submission).catch(() => null);
+  if (!tx) return res.json({ paid: false, reference: submission.reference });
+  await markPaid(submission, tx, 'redirect');
+  res.json({ paid: true, reference: submission.reference });
+});
+
+router.post('/payments/webhook', async (req, res) => {
+  const expected = process.env.FLW_WEBHOOK_HASH;
+  if (!expected || req.headers['verif-hash'] !== expected) return res.status(401).end();
+  const data = req.body?.data;
+  if (data?.tx_ref && data?.id) {
+    const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [data.tx_ref]);
+    if (rows[0] && rows[0].payment_status !== 'paid') {
+      const tx = await verifyTransaction(data.id, rows[0]).catch(() => null);
+      if (tx) await markPaid(rows[0], tx, 'webhook');
+    }
+  }
+  res.status(200).end();
+});
+
+/* ───────────── Contact & newsletter ───────────── */
+
+const contactSchema = z.object({
+  name: z.string().trim().min(1).max(150),
+  email: z.email().max(200),
+  subject: z.string().trim().min(1).max(300),
+  message: z.string().trim().min(1).max(5000),
+  website: z.string().optional(), // honeypot: real people leave this hidden field empty
+});
+
+router.post('/contact', rateLimit({ key: 'contact', limit: 5, windowMs: 60 * 60 * 1000 }), async (req, res) => {
+  const m = contactSchema.parse(req.body);
+  if (m.website) return res.json({ ok: true }); // bot
+  await query(`INSERT INTO contact_messages (name, email, subject, message) VALUES ($1, $2, $3, $4)`, [
+    m.name, m.email, m.subject, m.message,
+  ]);
+  const toAdmin = tpl.adminContactMessage(m);
+  const toUser = tpl.contactAutoReply(m);
+  await Promise.all([
+    config.adminNotifyEmails.length
+      ? sendEmail({ to: config.adminNotifyEmails, ...toAdmin, replyTo: m.email, template: 'admin_contact' })
+      : null,
+    sendEmail({ to: m.email, ...toUser, template: 'contact_auto_reply' }),
+  ]);
+  res.json({ ok: true });
+});
+
+router.post('/newsletter', rateLimit({ key: 'newsletter', limit: 5, windowMs: 60 * 60 * 1000 }), async (req, res) => {
+  const { email } = z.object({ email: z.email().max(200) }).parse(req.body);
+  await query(
+    `INSERT INTO newsletter_subscribers (email) VALUES (lower($1))
+     ON CONFLICT (email) DO UPDATE SET unsubscribed_at = NULL`,
+    [email]
+  );
+  res.json({ ok: true });
+});
+
+
+/* ───────────── Public book & author pages ───────────── */
+
+// Covers + author photos for each published entry, keyed by submission id.
+async function filesFor(ids) {
+  if (!ids.length) return {};
+  const { rows } = await query(
+    `SELECT DISTINCT ON (submission_id, kind) id, submission_id, kind FROM files
+      WHERE submission_id = ANY($1) AND kind IN ('cover', 'author_photo') AND completed
+      ORDER BY submission_id, kind, created_at DESC`,
+    [ids]
+  );
+  const map = {};
+  for (const r of rows) (map[r.submission_id] ||= {})[r.kind] = r.id;
+  return map;
+}
+
+const publicCache = (res, seconds = 300) =>
+  res.setHeader('Cache-Control', `public, max-age=60, s-maxage=${seconds}, stale-while-revalidate=86400`);
+
+router.get('/books', async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 60, 200);
+  const params = [];
+  const where = ['is_published'];
+  if (MEDALS.includes(req.query.medal)) {
+    params.push(req.query.medal);
+    where.push(`status = $${params.length}`);
+  }
+  if (req.query.q) {
+    params.push(`%${String(req.query.q).slice(0, 100)}%`);
+    where.push(`(book_title ILIKE $${params.length} OR coalesce(pen_name, author_name) ILIKE $${params.length})`);
+  }
+  const { rows } = await query(
+    `SELECT * FROM submissions WHERE ${where.join(' AND ')}
+      ORDER BY CASE status WHEN 'gold' THEN 0 WHEN 'silver' THEN 1 WHEN 'bronze' THEN 2 ELSE 3 END, published_at DESC
+      LIMIT ${limit}`,
+    params
+  );
+  const files = await filesFor(rows.map((r) => r.id));
+  publicCache(res);
+  res.json({
+    items: rows.map((r) => {
+      const b = toPublicBook(r, files[r.id]);
+      return { slug: b.slug, title: b.title, authorName: b.authorName, authorSlug: b.authorSlug, medal: b.medal,
+        categories: b.categories, coverUrl: b.coverUrl, synopsis: b.synopsis.slice(0, 220), publishedAt: b.publishedAt };
+    }),
+  });
+});
+
+async function loadBook(slug) {
+  const { rows } = await query(`SELECT * FROM submissions WHERE book_slug = $1 AND is_published`, [String(slug).slice(0, 120)]);
+  if (!rows[0]) return null;
+  const files = await filesFor([rows[0].id]);
+  return toPublicBook(rows[0], files[rows[0].id]);
+}
+
+async function loadAuthor(slug) {
+  const { rows } = await query(
+    `SELECT * FROM submissions WHERE author_slug = $1 AND is_published ORDER BY published_at DESC`,
+    [String(slug).slice(0, 120)]
+  );
+  if (!rows.length) return null;
+  const files = await filesFor(rows.map((r) => r.id));
+  const books = rows.map((r) => toPublicBook(r, files[r.id]));
+  const latest = rows[0];
+  const photoId = rows.map((r) => files[r.id]?.author_photo).find(Boolean);
+  return {
+    slug: latest.author_slug,
+    name: publicName(latest),
+    bio: latest.author_bio,
+    photoUrl: fileUrl(photoId),
+    // Structured per-platform links from the form; older entries fall back to the free-text field.
+    links: Object.keys(latest.social_links || {}).length
+      ? socialList(latest.social_links)
+      : extractLinks(latest.website_and_socials),
+    handles: Object.keys(latest.social_links || {}).length ? [] : extractHandles(latest.website_and_socials),
+    medals: books.filter((b) => b.medal).length,
+    books: books.map(({ slug, title, medal, coverUrl, categories, copyrightYear }) => ({ slug, title, medal, coverUrl, categories, copyrightYear })),
+  };
+}
+
+router.get('/books/:slug', async (req, res) => {
+  const book = await loadBook(req.params.slug);
+  if (!book) return res.status(404).json({ error: 'Book not found' });
+  const { rows } = await query(
+    `SELECT count(*)::int AS n FROM submissions WHERE author_slug = $1 AND is_published AND book_slug <> $2`,
+    [book.authorSlug, book.slug]
+  );
+  publicCache(res);
+  res.json({ book, moreByAuthor: rows[0].n });
+});
+
+router.get('/authors/:slug', async (req, res) => {
+  const author = await loadAuthor(req.params.slug);
+  if (!author) return res.status(404).json({ error: 'Author not found' });
+  publicCache(res);
+  res.json({ author });
+});
+
+/* Covers and author photos of published entries only. Book files are never public. */
+router.get('/public/files/:id', async (req, res) => {
+  if (!z.uuid().safeParse(req.params.id).success) return res.status(404).end();
+  const { rows } = await query(
+    `SELECT f.* FROM files f JOIN submissions s ON s.id = f.submission_id
+      WHERE f.id = $1 AND s.is_published AND f.kind IN ('cover', 'author_photo') AND f.completed`,
+    [req.params.id]
+  );
+  const file = rows[0];
+  if (!file || !/^image\//.test(file.mime_type)) return res.status(404).end();
+  res.setHeader('Content-Type', file.mime_type);
+  res.setHeader('Content-Length', file.size_bytes);
+  res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  for (let i = 0; i < file.total_chunks; i++) {
+    const { rows: c } = await query(`SELECT data FROM file_chunks WHERE file_id = $1 AND idx = $2`, [file.id, i]);
+    if (!c[0]) break;
+    res.write(c[0].data);
+  }
+  res.end();
+});
+
+/* Sitemap of published book and author pages (static pages live in /sitemap.xml). */
+router.get('/sitemap-books.xml', async (_req, res) => {
+  const { rows } = await query(
+    `SELECT book_slug, author_slug, coalesce(updated_at, published_at) AS mod FROM submissions WHERE is_published ORDER BY published_at DESC`
+  );
+  const authors = new Map();
+  const urls = rows.map((r) => {
+    if (!authors.has(r.author_slug) || authors.get(r.author_slug) < r.mod) authors.set(r.author_slug, r.mod);
+    return `  <url><loc>${config.appUrl}/books/${r.book_slug}</loc><lastmod>${new Date(r.mod).toISOString().slice(0, 10)}</lastmod></url>`;
+  });
+  for (const [slug, mod] of authors) urls.push(`  <url><loc>${config.appUrl}/authors/${slug}</loc><lastmod>${new Date(mod).toISOString().slice(0, 10)}</lastmod></url>`);
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  publicCache(res, 3600);
+  res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
+});
+
+/*
+ * Share previews: on Vercel, /books/:slug and /authors/:slug are routed here first.
+ * We return the normal app page with this book's title, description and cover in
+ * the <head>, so WhatsApp/Facebook/X/Google show a proper preview. The React app
+ * then loads as usual.
+ */
+const escAttr = (s = '') => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// The page shell (dist/spa.html) is read from disk when it was bundled with the
+// function, otherwise fetched from the site once and kept for 10 minutes.
+let shellCache = { html: '', at: 0 };
+async function loadShell(req) {
+  if (shellCache.html && Date.now() - shellCache.at < 10 * 60 * 1000) return shellCache.html;
+  let html = await readFile(path.join(process.cwd(), 'dist', 'spa.html'), 'utf8').catch(() => '');
+  if (!html) {
+    const local = /^http:\/\/(localhost|127\.0\.0\.1)/.test(config.appUrl);
+    const origin = local ? `${req.protocol}://${req.headers.host}` : config.appUrl;
+    const r = await fetch(`${origin}/spa.html`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`Could not load page shell (${r.status})`);
+    html = await r.text();
+  }
+  shellCache = { html, at: Date.now() };
+  return html;
+}
+
+async function shellWithHead(req, head) {
+  const shell = await loadShell(req);
+  return shell.replace(/<title>[\s\S]*?<meta name="robots" content="noindex" \/>/, head);
+}
+
+function headFor({ title, description, path, image, jsonLd, type = 'website' }) {
+  const url = `${config.appUrl}${path}`;
+  const img = image ? `${config.appUrl}${image}` : `${config.appUrl}/og-image.jpg`;
+  return [
+    `<title>${escAttr(title)}</title>`,
+    `<meta name="description" content="${escAttr(description)}" />`,
+    `<link rel="canonical" href="${url}" />`,
+    `<meta property="og:type" content="${type}" />`,
+    `<meta property="og:site_name" content="Nexus Book Awards" />`,
+    `<meta property="og:title" content="${escAttr(title)}" />`,
+    `<meta property="og:description" content="${escAttr(description)}" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<meta property="og:image" content="${img}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escAttr(title)}" />`,
+    `<meta name="twitter:description" content="${escAttr(description)}" />`,
+    `<meta name="twitter:image" content="${img}" />`,
+    `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`,
+  ].join('\n    ');
+}
+
+const clip = (s, n = 155) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const MEDAL_LABEL = { gold: 'Gold Medalist', silver: 'Silver Medalist', bronze: 'Bronze Medalist' };
+
+router.get('/og/books/:slug', async (req, res) => {
+  const book = await loadBook(req.params.slug);
+  if (!book) {
+    res.status(404).setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(await shellWithHead(req, '<title>Book not found | Nexus Book Awards</title>\n    <meta name="robots" content="noindex" />'));
+  }
+  const medal = book.medal ? `${MEDAL_LABEL[book.medal]}, ` : '';
+  const html = await shellWithHead(req, headFor({
+    title: `${book.title} by ${book.authorName} | Nexus Book Awards`,
+    description: clip(`${medal}Nexus Book Awards. ${book.synopsis}`),
+    path: `/books/${book.slug}`,
+    image: book.coverUrl,
+    type: 'book',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Book',
+      name: book.title,
+      author: { '@type': 'Person', name: book.authorName, url: `${config.appUrl}/authors/${book.authorSlug}` },
+      description: book.synopsis,
+      image: book.coverUrl ? `${config.appUrl}${book.coverUrl}` : undefined,
+      copyrightYear: book.copyrightYear,
+      award: book.medal ? `Nexus Book Awards ${MEDAL_LABEL[book.medal]}: ${book.categories.join(', ')}` : undefined,
+      url: `${config.appUrl}/books/${book.slug}`,
+    },
+  }));
+  publicCache(res);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
+});
+
+router.get('/og/authors/:slug', async (req, res) => {
+  const author = await loadAuthor(req.params.slug);
+  if (!author) {
+    res.status(404).setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(await shellWithHead(req, '<title>Author not found | Nexus Book Awards</title>\n    <meta name="robots" content="noindex" />'));
+  }
+  const html = await shellWithHead(req, headFor({
+    title: `${author.name}, Author | Nexus Book Awards`,
+    description: clip(author.bio),
+    path: `/authors/${author.slug}`,
+    image: author.photoUrl || author.books.find((b) => b.coverUrl)?.coverUrl,
+    type: 'profile',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Person',
+      name: author.name,
+      description: author.bio,
+      image: author.photoUrl ? `${config.appUrl}${author.photoUrl}` : undefined,
+      sameAs: author.links.map((l) => l.url),
+      url: `${config.appUrl}/authors/${author.slug}`,
+    },
+  }));
+  publicCache(res);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
+});
+
+router.get('/health', async (_req, res) => {
+  await query('SELECT 1');
+  res.json({ ok: true, payments: paymentsEnabled(), email: Boolean(process.env.RESEND_API_KEY || process.env.SMTP_HOST) });
+});
+
+export default router;

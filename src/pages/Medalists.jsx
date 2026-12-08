@@ -1,14 +1,40 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, ExternalLink, Mic, Newspaper, Star, BookOpen, ArrowRight } from 'lucide-react';
+import { Mic, Newspaper, Star, BookOpen, ArrowRight, Search } from 'lucide-react';
 import MedallionBadge from '../components/MedallionBadge';
-import { FEATURED_MEDALISTS, SITE_INFO } from '../data/nexusContent';
+import BookCover, { MEDAL_LABEL } from '../components/BookCover';
+import { SITE_INFO } from '../data/nexusContent';
 import PageHero from '../components/PageHero';
 import { Reveal, Photo } from '../components/Motion';
 import { IMAGES } from '../data/images';
+import { api } from '../lib/api';
+
+const TABS = [
+  { id: '', label: 'All' },
+  { id: 'gold', label: 'Gold' },
+  { id: 'silver', label: 'Silver' },
+  { id: 'bronze', label: 'Bronze' },
+];
 
 export default function Medalists() {
-  const [selectedBook, setSelectedBook] = useState(FEATURED_MEDALISTS[0]);
+  const [books, setBooks] = useState(null);
+  const [error, setError] = useState('');
+  const [medal, setMedal] = useState('');
+  const [q, setQ] = useState('');
+
+  useEffect(() => {
+    api('/books?limit=200').then((d) => setBooks(d.items)).catch((e) => setError(e.message));
+  }, []);
+
+  const shown = useMemo(() => {
+    if (!books) return [];
+    const needle = q.trim().toLowerCase();
+    return books.filter(
+      (b) =>
+        (!medal || b.medal === medal) &&
+        (!needle || b.title.toLowerCase().includes(needle) || b.authorName.toLowerCase().includes(needle) || b.categories.some((c) => c.toLowerCase().includes(needle)))
+    );
+  }, [books, medal, q]);
 
   return (
     <div>
@@ -16,7 +42,7 @@ export default function Medalists() {
         crumb="Medalists"
         eyebrow="Hall of literary distinction"
         title="Nexus Book Awards Medalists"
-        subtitle={`Every awarded title receives a permanent book and author webpage, an official Goodreads editorial review, an interview on the ${SITE_INFO.podcastName}, and a multi-page feature in ${SITE_INFO.magazineName}.`}
+        subtitle={`Discover award-winning books and the authors behind them. Every medalist has a permanent book page, an interview on the ${SITE_INFO.podcastName} and a feature in ${SITE_INFO.magazineName}.`}
         image={IMAGES.bookstore}
         aside={
           <div className="hidden lg:flex justify-center gap-6 items-end">
@@ -27,110 +53,71 @@ export default function Medalists() {
         }
       />
 
-      {/* Interactive Permanent Author & Book Webpage Preview */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="mb-8">
-          <span className="text-xs font-bold uppercase tracking-[0.22em] text-[#9E7918]">
-            Permanent Digital Showcase
-          </span>
-          <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0B1C2D] mt-1">
-            Featured Medalist Spotlights
-          </h2>
-        </div>
-
-        {/* Selector Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-12">
-          {FEATURED_MEDALISTS.map((book, i) => {
-            const active = selectedBook.title === book.title;
-            return (
-              <Reveal key={book.title} delay={i * 90}>
-                <button
-                  onClick={() => setSelectedBook(book)}
-                  className={`group w-full text-left rounded-2xl overflow-hidden border-2 transition-all duration-300 ${
-                    active ? 'border-[#C59B27] shadow-xl -translate-y-1' : 'border-transparent hover:border-[#C59B27]/50 hover:-translate-y-1'
-                  }`}
-                >
-                  <div className="relative h-44 overflow-hidden">
-                    <Photo src={book.coverImg} alt="" className="absolute inset-0" imgClassName="mix-blend-luminosity opacity-70 transition-transform duration-700 group-hover:scale-110" />
-                    <div className={`absolute inset-0 bg-gradient-to-br ${book.coverBg} opacity-75`} />
-                    <div className="relative h-full p-4 flex flex-col justify-between text-white">
-                      <span className={`self-start px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider ${active ? 'bg-[#C59B27] text-[#0B1C2D]' : 'bg-white/20'}`}>
-                        {book.medal}
-                      </span>
-                      <h3 className="font-serif text-lg sm:text-xl font-bold leading-snug">{book.title}</h3>
-                    </div>
-                  </div>
-                  <div className={`px-4 py-3 text-xs ${active ? 'bg-[#0B1C2D] text-[#E2BE53]' : 'bg-white text-gray-500'}`}>by {book.author}</div>
-                </button>
-              </Reveal>
-            );
-          })}
-        </div>
-
-        {/* Detailed Author & Book Webpage Card (Demonstrates Modus Operandi Permanent Webpage) */}
-        <Reveal variant="zoom" className="bg-white rounded-3xl border border-gray-200 shadow-xl overflow-hidden">
-          <div key={selectedBook.title} className="grid grid-cols-1 lg:grid-cols-12 hero-in">
-            <div className="lg:col-span-4 relative isolate p-10 text-white flex flex-col items-center justify-center text-center overflow-hidden">
-              <img src={selectedBook.coverImg} alt="" aria-hidden="true" className="absolute inset-0 -z-20 w-full h-full object-cover animate-kenburns" />
-              <div className={`absolute inset-0 -z-10 bg-gradient-to-br ${selectedBook.coverBg} opacity-90`} />
-              <MedallionBadge
-                tier={selectedBook.medal.includes('Silver') ? 'Silver' : 'Gold'}
-                size="md"
-                year={selectedBook.year}
-              />
-              <h3 className="font-serif text-3xl font-bold mt-6">{selectedBook.title}</h3>
-              <p className="text-sm text-[#E2BE53] mt-1 font-medium">by {selectedBook.author}</p>
-              <p className="text-xs text-white/70 mt-2">{selectedBook.category}</p>
-            </div>
-
-            <div className="lg:col-span-8 p-8 sm:p-10 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-4">
-                <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#9E7918]">
-                  Permanent Author &amp; Book Webpage
-                </span>
-                <span className="text-xs text-gray-500">Official Nexus Archive • {selectedBook.year}</span>
-              </div>
-
-              <div>
-                <h4 className="font-serif text-xl font-bold text-[#0B1C2D] mb-2">Book Synopsis</h4>
-                <p className="text-gray-700 leading-relaxed">{selectedBook.synopsis}</p>
-              </div>
-
-              <div>
-                <h4 className="font-serif text-xl font-bold text-[#0B1C2D] mb-2">
-                  About {selectedBook.author}
-                </h4>
-                <p className="text-sm text-gray-600 leading-relaxed">
-                  Recognised by the Nexus Book Awards judging panel for narrative depth, originality, and literary craft. Featured in {SITE_INFO.magazineName} and interviewed on the {SITE_INFO.podcastName}.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                <div className="p-3.5 rounded-lg bg-[#FAF8F4] border border-gray-200 flex items-center gap-2.5 text-xs font-semibold text-[#0B1C2D]">
-                  <Star className="w-4 h-4 text-[#C59B27] shrink-0" />
-                  <span>Official Goodreads Review Published</span>
-                </div>
-                <div className="p-3.5 rounded-lg bg-[#FAF8F4] border border-gray-200 flex items-center gap-2.5 text-xs font-semibold text-[#0B1C2D]">
-                  <Mic className="w-4 h-4 text-[#C59B27] shrink-0" />
-                  <span>Alákọ̀wé Book Show Episode</span>
-                </div>
-                <div className="p-3.5 rounded-lg bg-[#FAF8F4] border border-gray-200 flex items-center gap-2.5 text-xs font-semibold text-[#0B1C2D]">
-                  <Newspaper className="w-4 h-4 text-[#C59B27] shrink-0" />
-                  <span>Alákọ̀wé Magazine Spread</span>
-                </div>
-              </div>
-
-              <div className="pt-4 flex flex-wrap gap-3">
-                <Link
-                  to="/enter"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded bg-[#0B1C2D] text-[#E2BE53] font-bold text-xs uppercase tracking-wider hover:bg-[#142B42] transition-colors"
-                >
-                  Submit Your Book for 2027 <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
+        <Reveal className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-12">
+          <div className="flex flex-wrap gap-2">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setMedal(t.id)}
+                className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${
+                  medal === t.id ? 'bg-[#0B1C2D] text-[#E2BE53] shadow-md' : 'bg-white border border-gray-300 text-gray-700 hover:border-[#0B1C2D]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="relative md:w-80">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search title, author or category…"
+              aria-label="Search medalists"
+              className="w-full pl-10 pr-4 py-2.5 rounded-full border border-gray-300 bg-white text-sm focus:outline-none focus:border-[#C59B27] focus:ring-4 focus:ring-[#C59B27]/15"
+            />
           </div>
         </Reveal>
+
+        {error && <p className="text-center text-sm text-red-700">{error}</p>}
+
+        {!books && !error && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-8 animate-pulse">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="aspect-[2/3] rounded-lg bg-gray-200" />)}
+          </div>
+        )}
+
+        {books && books.length === 0 && <ComingSoon />}
+
+        {books && books.length > 0 && shown.length === 0 && (
+          <p className="text-center text-gray-500 py-12">No medalists match your search.</p>
+        )}
+
+        {shown.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-12 sm:gap-x-8">
+            {shown.map((b, i) => (
+              <Reveal key={b.slug} delay={(i % 4) * 90} className="group">
+                <Link to={`/books/${b.slug}`} className="block" aria-label={`${b.title} by ${b.authorName}`}>
+                  <BookCover book={b} />
+                </Link>
+                <div className="mt-6">
+                  {b.medal && <p className="text-[11px] font-bold uppercase tracking-wider text-[#9E7918]">{MEDAL_LABEL[b.medal]}</p>}
+                  <Link to={`/books/${b.slug}`}>
+                    <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#0B1C2D] leading-snug mt-1 group-hover:text-[#9E7918] transition-colors">{b.title}</h2>
+                  </Link>
+                  <p className="text-sm text-gray-600 mt-1">
+                    by{' '}
+                    <Link to={`/authors/${b.authorSlug}`} className="font-semibold text-[#0B1C2D] hover:text-[#9E7918] underline decoration-gray-300 underline-offset-2">
+                      {b.authorName}
+                    </Link>
+                  </p>
+                  <p className="text-xs text-gray-500 mt-2 line-clamp-1">{b.categories.map((c) => c.replace(/^Core Award: /, '')).join(' · ')}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* What a medal unlocks */}
@@ -171,5 +158,27 @@ export default function Medalists() {
         </div>
       </section>
     </div>
+  );
+}
+
+function ComingSoon() {
+  return (
+    <Reveal variant="zoom" className="relative overflow-hidden rounded-3xl bg-[#0B1C2D] text-white px-6 py-14 sm:p-16 text-center">
+      <div className="absolute -left-20 -top-20 h-72 w-72 rounded-full bg-[#C59B27]/20 blur-3xl animate-float-slow" />
+      <div className="relative">
+        <div className="flex justify-center items-end mb-6">
+          <div className="-mr-3 animate-float-delay"><MedallionBadge tier="Silver" size="sm" /></div>
+          <div className="z-10 animate-float"><MedallionBadge tier="Gold" size="md" /></div>
+          <div className="-ml-3 animate-float-slow"><MedallionBadge tier="Bronze" size="sm" /></div>
+        </div>
+        <h2 className="font-serif text-3xl sm:text-4xl font-bold">Our 2027 medalists will be announced here</h2>
+        <p className="text-white/75 mt-3 max-w-xl mx-auto">
+          As books are judged and awarded, each medalist gets a permanent page here with their cover, synopsis and author profile. Yours could be next.
+        </p>
+        <Link to="/enter" className="group mt-8 inline-flex items-center gap-2 px-8 py-4 rounded-full bg-[#C59B27] hover:bg-[#E2BE53] text-[#0B1C2D] font-bold uppercase tracking-wider text-xs transition-colors">
+          Enter your book <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+        </Link>
+      </div>
+    </Reveal>
   );
 }

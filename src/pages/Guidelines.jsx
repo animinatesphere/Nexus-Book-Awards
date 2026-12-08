@@ -201,7 +201,7 @@ export default function Guidelines() {
                   d.highlight ? 'border-white/15 text-white/80' : 'border-gray-100 text-gray-600'
                 }`}
               >
-                <span>{d.fee}</span>
+                <span>{d.status === 'Final Entry Deadline' ? 'Last chance to enter' : 'Quarterly cycle'}</span>
                 <Link
                   to="/enter"
                   className={d.highlight ? 'text-[#E2BE53] underline' : 'text-[#0B1C2D] underline'}
@@ -304,10 +304,16 @@ export default function Guidelines() {
           </div>
 
           <div className="lg:col-span-5 flex flex-col items-center justify-center bg-[#0B1C2D] rounded-2xl p-8 text-white text-center shadow-xl">
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <MedallionBadge tier="Silver" size="sm" year="2027" />
-              <MedallionBadge tier="Gold" size="md" year="2027" />
-              <MedallionBadge tier="Bronze" size="sm" year="2027" />
+            <div className="flex items-end justify-center mb-6">
+              <div className="-mr-3 z-0 transition-transform duration-500 hover:-translate-y-2 hover:-rotate-6 animate-float-delay">
+                <MedallionBadge tier="Silver" size="sm" />
+              </div>
+              <div className="z-10 transition-transform duration-500 hover:-translate-y-2 hover:scale-105 animate-float">
+                <MedallionBadge tier="Gold" size="md" />
+              </div>
+              <div className="-ml-3 z-0 transition-transform duration-500 hover:-translate-y-2 hover:rotate-6 animate-float-slow">
+                <MedallionBadge tier="Bronze" size="sm" />
+              </div>
             </div>
             <h3 className="font-serif text-2xl font-bold text-[#E2BE53]">
               Official Cover Seal Artwork

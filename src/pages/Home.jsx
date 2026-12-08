@@ -17,11 +17,12 @@ import {
   FileText,
 } from 'lucide-react';
 import MedallionBadge from '../components/MedallionBadge';
+import BookCover, { MEDAL_LABEL } from '../components/BookCover';
+import { api } from '../lib/api';
 import { Reveal, CountUp, Photo, SectionHeading } from '../components/Motion';
 import { IMAGES } from '../data/images';
 import {
   SITE_INFO,
-  FEATURED_MEDALISTS,
   TESTIMONIALS,
   LATEST_STORIES,
   CORE_LITERARY_AWARDS,
@@ -72,7 +73,13 @@ function useCountdown() {
 }
 
 export default function Home() {
-  const [selectedEdition, setSelectedEdition] = useState('All');
+  const [selectedEdition, setSelectedEdition] = useState('all');
+  // Real medalists published from the admin. Loaded after hydration, so the
+  // prerendered page shows the invitation card until books arrive.
+  const [medalists, setMedalists] = useState([]);
+  useEffect(() => {
+    api('/books?limit=8').then((d) => setMedalists(d.items || [])).catch(() => {});
+  }, []);
   const [openFaq, setOpenFaq] = useState(0);
   const countdown = useCountdown();
 
@@ -104,6 +111,9 @@ export default function Home() {
                 className="hero-in font-serif text-5xl sm:text-6xl lg:text-7xl font-bold leading-[1.02] tracking-tight"
                 style={{ animationDelay: '120ms' }}
               >
+                <span className="block font-sans text-sm sm:text-base font-bold uppercase tracking-[0.25em] text-[#E2BE53] mb-4">
+                  2027 Nexus Book Awards
+                </span>
                 Where great books
                 <br />
                 earn their <span className="text-shimmer italic">medal.</span>
@@ -140,7 +150,7 @@ export default function Home() {
               >
                 {[
                   `${SITE_INFO.copyrightRange} copyright eligible`,
-                  `${SITE_INFO.entryFee} per entry`,
+                  'Gold, Silver & Bronze medals',
                   'Full refund if declined at screening',
                 ].map((t) => (
                   <span key={t} className="flex items-center gap-1.5">
@@ -193,7 +203,7 @@ export default function Home() {
                 <div className="grid grid-cols-4 gap-2 mt-5">
                   {countdown.parts.map((p) => (
                     <div key={p.label} className="rounded-lg bg-white/10 border border-white/10 py-3 text-center">
-                      <span className="block font-serif text-3xl font-bold text-[#E2BE53] tabular-nums">
+                      <span suppressHydrationWarning className="block font-serif text-3xl font-bold text-[#E2BE53] tabular-nums">
                         {String(p.value).padStart(2, '0')}
                       </span>
                       <span className="text-[10px] uppercase tracking-wider text-white/60">{p.label}</span>
@@ -333,7 +343,7 @@ export default function Home() {
             <Reveal delay={150} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 { t: 'Full refund', d: 'if a book is declined at initial screening' },
-                { t: SITE_INFO.entryFee, d: `per entry, paid securely via ${SITE_INFO.paymentGateway}` },
+                { t: 'Real readers', d: 'judged by authors, editors, librarians and reviewers' },
                 { t: 'Media reach', d: 'via Alákọ̀wé Magazine & Book Show' },
               ].map((x) => (
                 <div key={x.t} className="rounded-xl bg-white border border-gray-200 p-4">
@@ -376,7 +386,7 @@ export default function Home() {
           align="center"
           eyebrow="Beyond the medallion"
           title="Recognition that keeps working for your book"
-          intro={`The ${SITE_INFO.entryFee} processing fee supports the promotional, administrative and operational work of the awards, and unlocks these platforms for every awarded book.`}
+          intro="Every awarded book is celebrated across our podcast, magazine, website and Goodreads, so the recognition keeps reaching new readers long after the announcement."
         />
 
         <div className="mt-14 grid grid-cols-1 md:grid-cols-6 gap-5 auto-rows-[260px]">
@@ -457,6 +467,70 @@ export default function Home() {
         </Reveal>
       </section>
 
+      {/* 6b. THE SEAL — tiers + on-cover mockup */}
+      <section className="relative isolate overflow-hidden paper bg-[#F1ECE1]/60 border-y border-gray-200/80 py-20 lg:py-28">
+        <div className="absolute -left-40 top-1/3 -z-10 h-[28rem] w-[28rem] rounded-full bg-[#E2BE53]/25 blur-3xl animate-float-slow" />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-14 items-center">
+          <div className="lg:col-span-6 space-y-8">
+            <SectionHeading
+              eyebrow="The Nexus seal"
+              title="A mark of distinction readers recognise"
+              intro="Medalists in every category receive Gold, Silver or Bronze seal artwork in high resolution, ready for print jackets, eBook covers, press kits and bookstore displays."
+            />
+            <div className="grid grid-cols-3 gap-3 sm:gap-6">
+              {[
+                { tier: 'Gold', label: 'Gold Medalist' },
+                { tier: 'Silver', label: 'Silver Medalist' },
+                { tier: 'Bronze', label: 'Bronze Medalist' },
+              ].map((m, i) => (
+                <Reveal key={m.tier} delay={i * 140} variant="zoom" className="group text-center">
+                  <div className="mx-auto w-fit transition-transform duration-500 group-hover:-translate-y-2 group-hover:rotate-6">
+                    <MedallionBadge tier={m.tier} size="md" className="!w-24 !h-24 sm:!w-36 sm:!h-36" />
+                  </div>
+                  <p className="font-serif text-lg sm:text-xl font-bold text-[#0B1C2D] mt-3">{m.label}</p>
+                </Reveal>
+              ))}
+            </div>
+            <Reveal className="flex flex-wrap gap-4">
+              <Link
+                to="/enter"
+                className="group inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#C59B27] hover:bg-[#E2BE53] text-[#0B1C2D] font-bold uppercase tracking-wider text-xs transition-colors"
+              >
+                Enter to win a seal <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+              <Link
+                to="/guidelines#medalist-packets"
+                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full border border-[#0B1C2D]/25 hover:border-[#0B1C2D] text-[#0B1C2D] font-semibold uppercase tracking-wider text-xs transition-colors"
+              >
+                What medalists receive
+              </Link>
+            </Reveal>
+          </div>
+
+          {/* Book cover mockup wearing the seal */}
+          <Reveal variant="right" className="lg:col-span-6 flex justify-center">
+            <div className="group relative">
+              <div className="book-3d relative w-64 sm:w-80 aspect-[2/3] rounded-r-xl rounded-l-sm overflow-hidden shadow-[24px_30px_60px_-20px_rgba(0,0,0,0.7)]">
+                <Photo src={IMAGES.sunReading} alt="" className="absolute inset-0" imgClassName="opacity-55 mix-blend-luminosity" />
+                <div className="absolute inset-0 bg-gradient-to-br from-[#0E2439]/90 via-[#1B3654]/70 to-[#0B1C2D]/95" />
+                <div className="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/50 to-transparent" />
+                <div className="relative h-full p-7 flex flex-col justify-between text-white">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.3em] text-[#E2BE53]">A Novel</p>
+                    <h3 className="font-serif text-3xl sm:text-4xl font-bold leading-tight mt-3">Your Book Title Here</h3>
+                  </div>
+                  <p className="text-xs uppercase tracking-[0.25em] text-white/80">Your Name</p>
+                </div>
+                <div className="absolute right-4 bottom-12 sm:bottom-14 rotate-[-8deg] transition-transform duration-500 group-hover:rotate-0 group-hover:scale-110">
+                  <MedallionBadge tier="Gold" size="sm" className="sm:!w-28 sm:!h-28" />
+                </div>
+              </div>
+              <p className="text-center text-xs text-gray-500 mt-6">Illustration: how the seal sits on a front cover</p>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
       {/* 7. JOURNEY TIMELINE */}
       <section className="relative isolate bg-[#0B1C2D] text-white py-20 lg:py-28 overflow-hidden">
         <img src={IMAGES.libraryShelves} alt="" aria-hidden="true" className="absolute inset-0 -z-20 w-full h-full object-cover opacity-15" />
@@ -496,58 +570,80 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 8. MEDALISTS */}
+      {/* 8. MEDALISTS (live from published entries) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
           <SectionHeading eyebrow="Celebrating distinguished works" title="Award medalists" />
           <Reveal className="flex flex-wrap items-center gap-2">
-            {['All', 'Gold Medalist', 'Silver Medalist'].map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setSelectedEdition(tab)}
-                className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${
-                  selectedEdition === tab
-                    ? 'bg-[#0B1C2D] text-[#E2BE53] shadow-md'
-                    : 'bg-white border border-gray-300 text-gray-700 hover:border-[#0B1C2D]'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
+            {medalists.length > 0 &&
+              ['all', 'gold', 'silver', 'bronze']
+                .filter((t) => t === 'all' || medalists.some((b) => b.medal === t))
+                .map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => setSelectedEdition(tab)}
+                    className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${
+                      selectedEdition === tab
+                        ? 'bg-[#0B1C2D] text-[#E2BE53] shadow-md'
+                        : 'bg-white border border-gray-300 text-gray-700 hover:border-[#0B1C2D]'
+                    }`}
+                  >
+                    {tab === 'all' ? 'All' : tab}
+                  </button>
+                ))}
             <Link to="/medalists" className="ml-2 text-xs font-bold uppercase tracking-wider text-[#9E7918] hover:text-[#0B1C2D]">
               View all →
             </Link>
           </Reveal>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          {FEATURED_MEDALISTS.filter((b) => selectedEdition === 'All' || b.medal === selectedEdition).map((book, i) => (
-            <Reveal key={book.title} delay={i * 100} className="group">
-              <Link to="/medalists" className="block">
-                <div className="book-3d relative aspect-[3/4] rounded-r-xl rounded-l-sm overflow-hidden shadow-[12px_16px_30px_-10px_rgba(11,28,45,0.55)]">
-                  <Photo src={book.coverImg} alt="" className="absolute inset-0" imgClassName="opacity-60 mix-blend-luminosity" />
-                  <div className={`absolute inset-0 bg-gradient-to-br ${book.coverBg} opacity-80`} />
-                  <div className="absolute inset-y-0 left-0 w-3 bg-gradient-to-r from-black/40 to-transparent" />
-                  <div className="relative h-full p-6 flex flex-col justify-between text-white">
-                    <span className="self-start px-2.5 py-1 rounded bg-[#C59B27] text-[#0B1C2D] text-[10px] font-extrabold uppercase tracking-wider">
-                      {book.medal}
-                    </span>
-                    <div>
-                      <div className="h-px w-10 bg-[#E2BE53] mb-3" />
-                      <h3 className="font-serif text-2xl font-bold leading-snug">{book.title}</h3>
-                      <p className="text-[11px] uppercase tracking-[0.2em] text-white/75 mt-2">{book.author}</p>
-                    </div>
+        {medalists.length > 0 ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-12 sm:gap-x-8">
+            {medalists
+              .filter((b) => selectedEdition === 'all' || b.medal === selectedEdition)
+              .slice(0, 4)
+              .map((b, i) => (
+                <Reveal key={b.slug} delay={i * 100} className="group">
+                  <Link to={`/books/${b.slug}`} className="block" aria-label={`${b.title} by ${b.authorName}`}>
+                    <BookCover book={b} />
+                  </Link>
+                  <div className="mt-6">
+                    {b.medal && <p className="text-[11px] font-bold uppercase tracking-wider text-[#9E7918]">{MEDAL_LABEL[b.medal]}</p>}
+                    <Link to={`/books/${b.slug}`}>
+                      <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#0B1C2D] leading-snug mt-1 group-hover:text-[#9E7918] transition-colors">{b.title}</h3>
+                    </Link>
+                    <p className="text-sm text-gray-600 mt-1">
+                      by{' '}
+                      <Link to={`/authors/${b.authorSlug}`} className="font-semibold text-[#0B1C2D] hover:text-[#9E7918] underline decoration-gray-300 underline-offset-2">
+                        {b.authorName}
+                      </Link>
+                    </p>
                   </div>
-                  <div className="absolute right-3 bottom-3 opacity-0 group-hover:opacity-100 transition-opacity duration-500">
-                    <MedallionBadge tier={book.medal.includes('Silver') ? 'Silver' : 'Gold'} size="sm" year={book.year} />
-                  </div>
-                </div>
-                <p className="text-xs font-semibold text-[#9E7918] mt-5">{book.category}</p>
-                <p className="text-sm text-gray-600 leading-relaxed mt-1">{book.synopsis}</p>
+                </Reveal>
+              ))}
+          </div>
+        ) : (
+          <Reveal className="relative overflow-hidden rounded-3xl bg-[#0B1C2D] text-white p-8 sm:p-12 flex flex-col md:flex-row items-center gap-10">
+            <div className="flex -space-x-6 shrink-0">
+              <MedallionBadge tier="Silver" size="md" className="rotate-[-8deg]" />
+              <MedallionBadge tier="Gold" size="lg" shine className="relative z-10" />
+              <MedallionBadge tier="Bronze" size="md" className="rotate-[8deg]" />
+            </div>
+            <div className="text-center md:text-left">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E2BE53]">The first medalists are being judged</p>
+              <h3 className="font-serif text-3xl sm:text-4xl font-bold mt-2 leading-tight">Your book could be the first on this shelf.</h3>
+              <p className="text-white/70 mt-3 max-w-xl">
+                Every honoured book gets its own page here, with your cover, synopsis and a link to your author profile.
+              </p>
+              <Link
+                to="/enter"
+                className="inline-flex items-center gap-2 mt-6 px-7 py-3.5 rounded-full bg-[#C59B27] text-[#0B1C2D] font-bold uppercase tracking-wider text-xs hover:bg-[#E2BE53] transition-colors"
+              >
+                Enter your book <ArrowRight className="w-4 h-4" />
               </Link>
-            </Reveal>
-          ))}
-        </div>
+            </div>
+          </Reveal>
+        )}
       </section>
 
       {/* 9. TESTIMONIALS */}

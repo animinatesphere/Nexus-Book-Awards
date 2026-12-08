@@ -11,6 +11,10 @@ export const SITE_INFO = {
   copyrightRange: "2017–2027",
   magazineName: "Alákọ̀wé Magazine",
   podcastName: "Alákọ̀wé Book Show",
+  // Official social profiles. Add more here (facebook, x, tiktok…) as they go live.
+  socials: {
+    instagram: "https://www.instagram.com/nexusbookawards",
+  },
 };
 
 export const DEADLINES = [

@@ -31,7 +31,7 @@ export default function Navbar() {
               2027 Entries Open
             </span>
             Next deadline for <strong className="text-[#E2BE53]">{SITE_INFO.magazineName}</strong> is{' '}
-            <strong className="underline decoration-[#C59B27]">{SITE_INFO.nextDeadlineShort}</strong> ({SITE_INFO.entryFee} per entry via {SITE_INFO.paymentGateway}).
+            <strong className="underline decoration-[#C59B27]">{SITE_INFO.nextDeadlineShort}</strong>.
           </p>
           <Link
             to="/enter"
@@ -178,7 +178,7 @@ export default function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="block w-full text-center py-3 rounded bg-[#0B1C2D] text-[#E2BE53] font-bold uppercase tracking-wider text-sm"
               >
-                Enter Now — {SITE_INFO.entryFee}
+                Enter Your Book
               </Link>
             </div>
           </div>

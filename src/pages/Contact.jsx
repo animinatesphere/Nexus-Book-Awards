@@ -1,16 +1,28 @@
 import React, { useState } from 'react';
-import { Mail, CheckCircle2, Clock, HelpCircle, Send } from 'lucide-react';
+import { Mail, CheckCircle2, Clock, HelpCircle, Send, Instagram } from 'lucide-react';
 import { SITE_INFO } from '../data/nexusContent';
+import { api } from '../lib/api';
 import PageHero from '../components/PageHero';
 import { Reveal, Photo } from '../components/Motion';
 import { IMAGES } from '../data/images';
 
 export default function Contact() {
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSent(true);
+    setError('');
+    setSending(true);
+    try {
+      await api('/contact', { method: 'POST', body: Object.fromEntries(new FormData(e.currentTarget)) });
+      setSent(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -47,6 +59,14 @@ export default function Contact() {
                 className="inline-block font-bold text-[#9E7918] hover:underline text-base"
               >
                 {SITE_INFO.email}
+              </a>
+              <a
+                href={SITE_INFO.socials.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 text-sm font-semibold text-[#0B1C2D] hover:text-[#9E7918]"
+              >
+                <Instagram className="w-4 h-4" /> Follow @nexusbookawards on Instagram
               </a>
             </div>
 
@@ -98,6 +118,7 @@ export default function Contact() {
                     </label>
                     <input
                       type="text"
+                      name="name"
                       required
                       className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#C59B27] focus:ring-4 focus:ring-[#C59B27]/15 transition-shadow"
                     />
@@ -108,6 +129,7 @@ export default function Contact() {
                     </label>
                     <input
                       type="email"
+                      name="email"
                       required
                       className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#C59B27] focus:ring-4 focus:ring-[#C59B27]/15 transition-shadow"
                     />
@@ -120,6 +142,7 @@ export default function Contact() {
                   </label>
                   <input
                     type="text"
+                    name="subject"
                     required
                     placeholder="e.g., Category Question / Manual Submission Receipt"
                     className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#C59B27] focus:ring-4 focus:ring-[#C59B27]/15 transition-shadow"
@@ -131,17 +154,24 @@ export default function Contact() {
                     Message *
                   </label>
                   <textarea
+                    name="message"
                     rows={5}
                     required
                     className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#C59B27] focus:ring-4 focus:ring-[#C59B27]/15 transition-shadow"
                   />
                 </div>
 
+                {/* Honeypot: hidden from people, bots fill it in */}
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+
+                {error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">{error}</p>}
+
                 <button
                   type="submit"
+                  disabled={sending}
                   className="inline-flex items-center gap-2 px-8 py-3.5 rounded bg-[#C59B27] hover:bg-[#9E7918] text-[#0B1C2D] hover:text-white font-bold text-xs uppercase tracking-wider transition-colors"
                 >
-                  <Send className="w-4 h-4" /> Send Message
+                  <Send className="w-4 h-4" /> {sending ? 'Sending…' : 'Send Message'}
                 </button>
               </form>
             )}
