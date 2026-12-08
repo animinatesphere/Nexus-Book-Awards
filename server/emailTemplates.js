@@ -23,6 +23,7 @@ function layout({ preheader, heading, body }) {
 <tr><td align="center">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #ece6d8;">
     <tr><td style="background:#0B1C2D;padding:28px 32px;text-align:center;">
+      <img src="${config.appUrl}/images/logo/logo-192.png" width="96" height="96" alt="Nexus Book Awards" style="display:block;margin:0 auto 10px;width:96px;height:96px;">
       <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:bold;color:#ffffff;letter-spacing:2px;">NEXUS</div>
       <div style="font-size:11px;letter-spacing:4px;color:#E2BE53;text-transform:uppercase;margin-top:4px;">Book Awards</div>
     </td></tr>

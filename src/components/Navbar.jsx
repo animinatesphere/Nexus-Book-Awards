@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Award, Menu, X, ChevronDown, ArrowRight } from 'lucide-react';
+import { Menu, X, ChevronDown, ArrowRight } from 'lucide-react';
 import { SITE_INFO } from '../data/nexusContent';
 
 export default function Navbar() {
@@ -47,9 +47,13 @@ export default function Navbar() {
         <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between transition-all duration-300 ${scrolled ? 'h-16' : 'h-20'}`}>
           {/* Brand Crest */}
           <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-11 h-11 rounded-full bg-[#0B1C2D] border-2 border-[#C59B27] flex items-center justify-center shadow-md group-hover:scale-110 group-hover:rotate-12 transition-transform duration-300">
-              <Award className="w-6 h-6 text-[#C59B27]" />
-            </div>
+            <img
+              src="/images/logo/logo-192.webp"
+              alt="Nexus Book Awards logo"
+              width="56"
+              height="56"
+              className={`${scrolled ? 'w-12 h-12' : 'w-14 h-14'} shrink-0 drop-shadow-md group-hover:scale-105 transition-all duration-300`}
+            />
             <div>
               <span className="block font-serif text-xl sm:text-2xl font-bold tracking-tight text-[#0B1C2D] leading-none">
                 NEXUS

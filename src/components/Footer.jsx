@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Mail, CheckCircle2, ArrowRight, Instagram } from 'lucide-react';
+import { Mail, CheckCircle2, ArrowRight, Instagram } from 'lucide-react';
 import { SITE_INFO } from '../data/nexusContent';
 import { IMAGES } from '../data/images';
 import MedallionBadge from './MedallionBadge';
@@ -64,9 +64,7 @@ export default function Footer() {
           {/* Col 1: Brand & Contact */}
           <div>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-[#142B42] border border-[#C59B27] flex items-center justify-center">
-                <Award className="w-5 h-5 text-[#C59B27]" />
-              </div>
+              <img src="/images/logo/logo-192.webp" alt="Nexus Book Awards logo" width="64" height="64" loading="lazy" className="w-16 h-16 shrink-0" />
               <div>
                 <span className="block font-serif text-xl font-bold tracking-tight text-white leading-none">
                   NEXUS

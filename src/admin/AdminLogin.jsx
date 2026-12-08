@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Award, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useAdminAuth } from './AdminAuth';
 import { IMAGES } from '../data/images';
 import { input, btn, ErrorNote } from './ui';
@@ -43,9 +43,7 @@ export default function AdminLogin() {
       <div className="flex items-center justify-center p-6">
         <form onSubmit={submit} className="w-full max-w-sm space-y-5 hero-in">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full bg-[#0B1C2D] border-2 border-[#C59B27] flex items-center justify-center">
-              <Award className="w-6 h-6 text-[#C59B27]" />
-            </div>
+            <img src="/images/logo/logo-192.webp" alt="Nexus Book Awards" width="80" height="80" className="w-14 h-14 shrink-0" />
             <div>
               <p className="font-serif text-2xl font-bold text-[#0B1C2D] leading-none">NEXUS</p>
               <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#9E7918] mt-1">Admin</p>

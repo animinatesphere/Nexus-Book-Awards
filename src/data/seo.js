@@ -16,7 +16,7 @@ const organization = {
   '@type': 'Organization',
   name: SITE_NAME,
   url: SITE_URL,
-  logo: `${SITE_URL}/images/medals/gold-email.png`,
+  logo: `${SITE_URL}/images/logo/logo-512.png`,
   email: SITE_INFO.email,
   sameAs: Object.values(SITE_INFO.socials || {}),
   description: 'An international book award recognising excellence in publishing and literary achievement.',

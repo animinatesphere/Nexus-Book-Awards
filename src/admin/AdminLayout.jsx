@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, Link } from 'react-router-dom';
-import { Award, LayoutDashboard, BookOpen, MessageSquare, Users, Mail, LogOut, Menu, X, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, BookOpen, MessageSquare, Users, Mail, LogOut, Menu, X, ExternalLink } from 'lucide-react';
 import { useAdminAuth } from './AdminAuth';
 import { Spinner } from './ui';
 
@@ -23,9 +23,7 @@ export default function AdminLayout() {
   const sidebar = (
     <div className="flex h-full flex-col">
       <Link to="/admin" className="flex items-center gap-3 px-6 h-20 border-b border-white/10">
-        <div className="w-10 h-10 rounded-full bg-[#142B42] border-2 border-[#C59B27] flex items-center justify-center">
-          <Award className="w-5 h-5 text-[#C59B27]" />
-        </div>
+        <img src="/images/logo/logo-192.webp" alt="Nexus Book Awards" width="80" height="80" className="w-11 h-11 shrink-0" />
         <div>
           <p className="font-serif text-xl font-bold text-white leading-none">NEXUS</p>
           <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#E2BE53] mt-1">Admin</p>
