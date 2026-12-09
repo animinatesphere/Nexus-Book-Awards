@@ -167,12 +167,12 @@ export default function SubmissionDetail() {
             </div>
           </Card>
 
-          <Card title="Synopsis & biography">
+          <Card title="About the book & author">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Field label="Synopsis">{s.synopsis}</Field>
+              <Field label="About the book">{s.synopsis}</Field>
               <div className="flex gap-4">
                 {photo && <img src={`/api/admin/files/${photo.id}/download?inline=1`} alt="Author" className="w-20 h-20 rounded-full object-cover ring-2 ring-[#C59B27] shrink-0" />}
-                <Field label="Author biography">{s.author_bio}</Field>
+                <Field label="About the author">{s.author_bio}</Field>
               </div>
             </div>
           </Card>

@@ -132,8 +132,8 @@ export default function PublicPageCard({ submission: s, onSaved, onFlash }) {
               <Labeled label="Subtitle"><input className={input} value={form.subtitle} onChange={(e) => setForm({ ...form, subtitle: e.target.value })} /></Labeled>
               <Labeled label="Pen name (shown instead of the real name)"><input className={input} value={form.penName} onChange={(e) => setForm({ ...form, penName: e.target.value })} /></Labeled>
               <Labeled label="Author name"><input className={input} value={form.authorName} onChange={(e) => setForm({ ...form, authorName: e.target.value })} required /></Labeled>
-              <Labeled label="Synopsis"><textarea rows={5} className={input} value={form.synopsis} onChange={(e) => setForm({ ...form, synopsis: e.target.value })} /></Labeled>
-              <Labeled label="Author biography"><textarea rows={4} className={input} value={form.authorBio} onChange={(e) => setForm({ ...form, authorBio: e.target.value })} /></Labeled>
+              <Labeled label="About the book"><textarea rows={5} className={input} value={form.synopsis} onChange={(e) => setForm({ ...form, synopsis: e.target.value })} /></Labeled>
+              <Labeled label="About the author"><textarea rows={4} className={input} value={form.authorBio} onChange={(e) => setForm({ ...form, authorBio: e.target.value })} /></Labeled>
               <Labeled label="Purchase links"><input className={input} value={form.purchaseLinks} onChange={(e) => setForm({ ...form, purchaseLinks: e.target.value })} /></Labeled>
               <div className="space-y-2">
                 <span className="block text-xs font-bold uppercase tracking-wider text-gray-600">Social links</span>

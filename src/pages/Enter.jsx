@@ -603,33 +603,53 @@ export default function Enter() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                    Book Synopsis (For Judges &amp; Permanent Book Webpage) *
+                  <label htmlFor="synopsis" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                    About the Book *
                   </label>
+                  <p id="synopsis-hint" className="text-xs text-gray-500 mb-2">
+                    What is your book about? Share the story or main ideas, who it is for, and what makes it special. Judges read this, and it appears on your book page if your book is honoured.
+                  </p>
                   <textarea
+                    id="synopsis"
                     name="synopsis"
                     required
-                    rows={4}
+                    minLength={20}
+                    maxLength={5000}
+                    rows={7}
                     value={formData.synopsis}
                     onChange={handleChange}
-                    placeholder="Provide a compelling summary of your book..."
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
+                    aria-describedby="synopsis-hint synopsis-count"
+                    placeholder="e.g. When the river floods for the first time in forty years, Ngozi returns home to bury her grandmother…"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm leading-relaxed focus:outline-none focus:border-[#0B1C2D]"
                   />
+                  <p id="synopsis-count" className="text-[11px] text-gray-400 text-right mt-1">
+                    {formData.synopsis.length.toLocaleString()} / 5,000 characters
+                  </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                    Author Biography *
+                  <label htmlFor="authorBio" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                    About the Author *
                   </label>
+                  <p id="authorBio-hint" className="text-xs text-gray-500 mb-2">
+                    Tell readers about the author: where they are from, their background, what inspires their writing, and any previous books or achievements. Written in the third person works best (“Ada is a novelist from Lagos…”).
+                  </p>
                   <textarea
+                    id="authorBio"
                     name="authorBio"
                     required
-                    rows={3}
+                    minLength={10}
+                    maxLength={3000}
+                    rows={5}
                     value={formData.authorBio}
                     onChange={handleChange}
-                    placeholder="Share your background, writing journey, and previous works..."
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#0B1C2D]"
+                    aria-describedby="authorBio-hint authorBio-count"
+                    placeholder="e.g. Ada Okafor is a Lagos-born novelist and former radio producer whose stories explore memory and family…"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm leading-relaxed focus:outline-none focus:border-[#0B1C2D]"
                   />
+                  <p id="authorBio-count" className="text-[11px] text-gray-400 text-right mt-1">
+                    {formData.authorBio.length.toLocaleString()} / 3,000 characters
+                  </p>
                 </div>
 
                 <div>
