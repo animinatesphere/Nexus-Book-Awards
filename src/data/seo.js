@@ -110,7 +110,7 @@ export const NOT_FOUND = {
 };
 
 /** Pages that must never appear in search results. */
-export const NOINDEX_PREFIXES = ['/admin', '/enter/complete'];
+export const NOINDEX_PREFIXES = ['/admin', '/enter/complete', '/unsubscribe'];
 
 export function seoFor(pathname) {
   const path = pathname.replace(/\/+$/, '') || '/';

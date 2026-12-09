@@ -153,3 +153,11 @@ CREATE TABLE IF NOT EXISTS settings (
   updated_by  uuid REFERENCES admins(id) ON DELETE SET NULL,
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- ── Newsletter extras ──
+-- name (optional), where they signed up (home, footer, medalists…), and a secret
+-- token for the unsubscribe link in every email.
+ALTER TABLE newsletter_subscribers ADD COLUMN IF NOT EXISTS name   text;
+ALTER TABLE newsletter_subscribers ADD COLUMN IF NOT EXISTS source text;
+ALTER TABLE newsletter_subscribers ADD COLUMN IF NOT EXISTS unsubscribe_token text NOT NULL DEFAULT encode(gen_random_bytes(24), 'hex');
+CREATE UNIQUE INDEX IF NOT EXISTS newsletter_unsubscribe_token_idx ON newsletter_subscribers (unsubscribe_token);

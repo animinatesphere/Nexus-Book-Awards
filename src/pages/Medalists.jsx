@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Mic, Newspaper, Star, BookOpen, ArrowRight, Search } from 'lucide-react';
 import MedallionBadge from '../components/MedallionBadge';
 import BookCover, { MEDAL_LABEL } from '../components/BookCover';
+import NewsletterSignup from '../components/NewsletterSignup';
 import { SITE_INFO } from '../data/nexusContent';
 import PageHero from '../components/PageHero';
 import { Reveal, Photo } from '../components/Motion';
@@ -157,6 +158,8 @@ export default function Medalists() {
           </Reveal>
         </div>
       </section>
+
+      <NewsletterSignup source="medalists" />
     </div>
   );
 }

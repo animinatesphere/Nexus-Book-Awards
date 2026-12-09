@@ -44,7 +44,7 @@ const fromAddress = () =>
  * Sends one email and records the attempt in email_log. Never throws:
  * a failed email must not fail the submission that triggered it.
  */
-export async function sendEmail({ to, subject, html, text, replyTo, template, submissionId = null }) {
+export async function sendEmail({ to, subject, html, text, replyTo, headers, template, submissionId = null }) {
   const t = getTransporter();
   let status = 'sent';
   let error = null;
@@ -53,7 +53,7 @@ export async function sendEmail({ to, subject, html, text, replyTo, template, su
       status = 'logged';
       console.log(`\n📧 [email not sent: SMTP not configured]\nTo: ${to}\nSubject: ${subject}\n${text}\n`);
     } else {
-      await t.sendMail({ from: fromAddress(), to, subject, html, text, replyTo });
+      await t.sendMail({ from: fromAddress(), to, subject, html, text, replyTo, headers });
     }
   } catch (err) {
     status = 'failed';

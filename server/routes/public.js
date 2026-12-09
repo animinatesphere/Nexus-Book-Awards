@@ -351,13 +351,63 @@ router.post('/contact', rateLimit({ key: 'contact', limit: 5, windowMs: 60 * 60 
   res.json({ ok: true });
 });
 
+const newsletterSchema = z.object({
+  email: z.email().max(200),
+  name: z.string().trim().max(100).optional(),
+  source: z.string().trim().max(30).regex(/^[a-z0-9_-]*$/).optional(), // e.g. home, footer, medalists
+  website: z.string().optional(), // honeypot
+});
+
 router.post('/newsletter', rateLimit({ key: 'newsletter', limit: 5, windowMs: 60 * 60 * 1000 }), async (req, res) => {
-  const { email } = z.object({ email: z.email().max(200) }).parse(req.body);
-  await query(
-    `INSERT INTO newsletter_subscribers (email) VALUES (lower($1))
-     ON CONFLICT (email) DO UPDATE SET unsubscribed_at = NULL`,
-    [email]
+  const d = newsletterSchema.parse(req.body);
+  if (d.website) return res.json({ ok: true }); // bot
+  // Insert, or re-activate someone who unsubscribed earlier. "fresh" tells us whether
+  // to send the welcome email (new subscriber, or coming back after unsubscribing).
+  const { rows } = await query(
+    `WITH prev AS (SELECT unsubscribed_at FROM newsletter_subscribers WHERE email = lower($1))
+     INSERT INTO newsletter_subscribers (email, name, source) VALUES (lower($1), $2, $3)
+     ON CONFLICT (email) DO UPDATE
+       SET unsubscribed_at = NULL,
+           name = coalesce(EXCLUDED.name, newsletter_subscribers.name)
+     RETURNING unsubscribe_token, name,
+       (NOT EXISTS (SELECT 1 FROM prev) OR (SELECT unsubscribed_at FROM prev) IS NOT NULL) AS fresh`,
+    [d.email, d.name || null, d.source || null]
   );
+  const sub = rows[0];
+  if (sub.fresh) {
+    const unsubscribeUrl = `${config.appUrl}/unsubscribe?token=${sub.unsubscribe_token}`;
+    const mail = tpl.newsletterWelcome({ name: sub.name, unsubscribeUrl });
+    await sendEmail({
+      to: d.email,
+      ...mail,
+      template: 'newsletter_welcome',
+      // Lets Gmail/Outlook show their own "Unsubscribe" button (RFC 8058 one-click).
+      headers: {
+        'List-Unsubscribe': `<${config.appUrl}/api/newsletter/unsubscribe?token=${sub.unsubscribe_token}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    });
+  }
+  res.json({ ok: true, alreadySubscribed: !sub.fresh });
+});
+
+/* Unsubscribe page asks who this token belongs to (email partly hidden). */
+router.get('/newsletter/status', async (req, res) => {
+  const token = z.string().regex(/^[a-f0-9]{48}$/).parse(req.query.token);
+  const { rows } = await query(`SELECT email, unsubscribed_at FROM newsletter_subscribers WHERE unsubscribe_token = $1`, [token]);
+  if (!rows[0]) return res.status(404).json({ error: 'This unsubscribe link is not valid.' });
+  const [user, domain] = rows[0].email.split('@');
+  res.json({ email: `${user.slice(0, 2)}${'•'.repeat(Math.max(1, user.length - 2))}@${domain}`, subscribed: !rows[0].unsubscribed_at });
+});
+
+/* Unsubscribe: from our page (token in body) or a mail app's one-click button (token in URL). */
+router.post('/newsletter/unsubscribe', async (req, res) => {
+  const token = z.string().regex(/^[a-f0-9]{48}$/).parse(req.query.token || req.body?.token);
+  const { rowCount } = await query(
+    `UPDATE newsletter_subscribers SET unsubscribed_at = coalesce(unsubscribed_at, now()) WHERE unsubscribe_token = $1`,
+    [token]
+  );
+  if (!rowCount) return res.status(404).json({ error: 'This unsubscribe link is not valid.' });
   res.json({ ok: true });
 });
 

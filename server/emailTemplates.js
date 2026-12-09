@@ -20,7 +20,7 @@ export const money = (cents, currency = 'USD') =>
     maximumFractionDigits: 2,
   }).format(cents / 100);
 
-function layout({ preheader, heading, body }) {
+function layout({ preheader, heading, body, unsubscribeUrl }) {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(heading)}</title></head>
 <body style="margin:0;padding:0;background:#FAF8F4;font-family:Arial,Helvetica,sans-serif;color:#111827;">
@@ -41,6 +41,7 @@ function layout({ preheader, heading, body }) {
     <tr><td style="background:#F1ECE1;padding:20px 32px;font-size:12px;color:#6b7280;text-align:center;line-height:1.6;">
       Nexus Book Awards · Celebrating Literary Excellence<br>
       Questions? Reply to this email or write to <a href="mailto:submission@nexusbookawards.com" style="color:#9E7918;">submission@nexusbookawards.com</a>
+      ${unsubscribeUrl ? `<br><a href="${esc(unsubscribeUrl)}" style="color:#6b7280;">Unsubscribe from the newsletter</a>` : ''}
     </td></tr>
   </table>
 </td></tr></table>
@@ -252,6 +253,31 @@ export function adminContactMessage(m) {
       ].join(''),
     }),
     text: `From: ${m.name} <${m.email}>\nSubject: ${m.subject}\n\n${m.message}`,
+  };
+}
+
+/* Sent right after someone joins the newsletter. */
+export function newsletterWelcome({ name, unsubscribeUrl }) {
+  const first = name ? name.trim().split(/\s+/)[0] : '';
+  return {
+    subject: 'Welcome to the Nexus Book Awards newsletter',
+    html: layout({
+      preheader: 'Deadlines, winners and Alákọ̀wé features, a few times a year.',
+      heading: first ? `Welcome, ${first}!` : 'Welcome to the Nexus newsletter!',
+      unsubscribeUrl,
+      body: [
+        p('Thank you for subscribing. Here’s what you can expect from us, a few times a year:'),
+        p('• <strong>Entry deadline reminders</strong>, so you never miss a magazine cycle<br>'
+          + '• <strong>Medalist announcements</strong> and the books that won<br>'
+          + '• <strong>Alákọ̀wé Magazine</strong> and <strong>Book Show</strong> features<br>'
+          + '• Tips for authors on getting books noticed'),
+        button(`${config.appUrl}/medalists`, 'See this year’s medalists'),
+        p('<span style="font-size:13px;color:#6b7280;">You can unsubscribe at any time with the link at the bottom of every email.</span>'),
+      ].join(''),
+    }),
+    text: `${first ? `Welcome, ${first}!` : 'Welcome!'} Thank you for subscribing to the Nexus Book Awards newsletter. `
+      + `Expect entry deadline reminders, medalist announcements and Alákọ̀wé features a few times a year.\n\n`
+      + `See the medalists: ${config.appUrl}/medalists\n\nUnsubscribe: ${unsubscribeUrl}`,
   };
 }
 

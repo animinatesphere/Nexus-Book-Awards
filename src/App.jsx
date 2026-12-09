@@ -13,6 +13,7 @@ import Contact from './pages/Contact';
 import BookPage from './pages/BookPage';
 import AuthorPage from './pages/AuthorPage';
 import CookiePolicy from './pages/CookiePolicy';
+import Unsubscribe from './pages/Unsubscribe';
 import NotFound from './pages/NotFound';
 import CookieBanner from './components/CookieBanner';
 import { useSeo } from './lib/seo';
@@ -54,6 +55,7 @@ function PublicSite() {
           <Route path="/authors/:slug" element={<AuthorPage />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/cookies" element={<CookiePolicy />} />
+          <Route path="/unsubscribe" element={<Unsubscribe />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

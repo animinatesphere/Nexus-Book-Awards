@@ -49,6 +49,7 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 Disallow: /enter/complete
+Disallow: /unsubscribe
 
 Sitemap: ${SITE_URL}/sitemap.xml
 Sitemap: ${SITE_URL}/sitemap-books.xml

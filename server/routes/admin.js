@@ -362,12 +362,18 @@ router.patch('/messages/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+router.delete('/subscribers/:id', async (req, res) => {
+  const id = uuidParam(req.params.id);
+  await query(`DELETE FROM newsletter_subscribers WHERE id = $1`, [id]);
+  res.json({ ok: true });
+});
+
 router.get('/subscribers', async (req, res) => {
-  const { rows } = await query(`SELECT email, created_at, unsubscribed_at FROM newsletter_subscribers ORDER BY created_at DESC`);
+  const { rows } = await query(`SELECT id, email, name, source, created_at, unsubscribed_at FROM newsletter_subscribers ORDER BY created_at DESC`);
   if (req.query.format === 'csv') {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="nexus-subscribers.csv"');
-    return res.send(['email,subscribed_at,unsubscribed_at', ...rows.map((r) => [r.email, r.created_at.toISOString(), r.unsubscribed_at?.toISOString() || ''].map(csvCell).join(','))].join('\n'));
+    return res.send(['email,name,source,subscribed_at,unsubscribed_at', ...rows.map((r) => [r.email, r.name || '', r.source || '', r.created_at.toISOString(), r.unsubscribed_at?.toISOString() || ''].map(csvCell).join(','))].join('\n'));
   }
   res.json({ items: rows });
 });

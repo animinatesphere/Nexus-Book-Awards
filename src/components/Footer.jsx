@@ -10,6 +10,8 @@ import { openCookieSettings } from '../lib/consent';
 export default function Footer() {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [already, setAlready] = useState(false);
+  const [website, setWebsite] = useState(''); // honeypot
 
   const [error, setError] = useState('');
 
@@ -18,7 +20,8 @@ export default function Footer() {
     if (!email.trim()) return;
     setError('');
     try {
-      await api('/newsletter', { method: 'POST', body: { email: email.trim() } });
+      const r = await api('/newsletter', { method: 'POST', body: { email: email.trim(), source: 'footer', website } });
+      setAlready(Boolean(r.alreadySubscribed));
       setSubscribed(true);
       setEmail('');
     } catch (err) {
@@ -138,7 +141,7 @@ export default function Footer() {
             {subscribed ? (
               <div className="p-3 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 text-sm flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                <span>Thank you for joining the Nexus literary dispatch!</span>
+                <span>{already ? 'You’re already subscribed. Thank you!' : 'You’re subscribed! Check your inbox for a welcome email.'}</span>
               </div>
             ) : (
               <form onSubmit={handleSubscribe} className="space-y-2.5">
@@ -148,8 +151,10 @@ export default function Footer() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email address"
+                  aria-label="Email address for the newsletter"
                   className="w-full px-3.5 py-2.5 rounded bg-white/10 border border-white/20 text-sm text-white placeholder:text-white/50 focus:outline-none focus:border-[#C59B27]"
                 />
+                <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(e) => setWebsite(e.target.value)} className="hidden" />
                 <button
                   type="submit"
                   className="w-full py-2.5 rounded bg-[#C59B27] hover:bg-[#E2BE53] text-[#0B1C2D] font-bold text-xs uppercase tracking-wider transition-colors"

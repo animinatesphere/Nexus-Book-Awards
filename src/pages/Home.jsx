@@ -19,6 +19,7 @@ import MedallionBadge from '../components/MedallionBadge';
 import BookCover, { MEDAL_LABEL } from '../components/BookCover';
 import { api } from '../lib/api';
 import { usePricing, feeText } from '../lib/pricing';
+import NewsletterSignup from '../components/NewsletterSignup';
 import { Reveal, CountUp, Photo, SectionHeading } from '../components/Motion';
 import { IMAGES } from '../data/images';
 import {
@@ -767,6 +768,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* 11. NEWSLETTER */}
+      <NewsletterSignup source="home" />
     </div>
   );
 }
