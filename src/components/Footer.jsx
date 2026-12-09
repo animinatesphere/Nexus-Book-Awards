@@ -122,7 +122,7 @@ export default function Footer() {
               <li>Alákọ̀wé Book Show (Podcast)</li>
               <li>Official Goodreads Editorial Reviews</li>
               <li>Permanent Author & Book Webpages</li>
-              <li>Flutterwave Secure Checkout</li>
+              <li>Secure Online Checkout (Paystack in Nigeria)</li>
               <li>Gold, Silver & Bronze Medallions</li>
             </ul>
           </div>

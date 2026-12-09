@@ -12,7 +12,13 @@ const esc = (s = '') =>
 const greetName = (s) => s.submitter_name || s.author_name;
 
 export const money = (cents, currency = 'USD') =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
+  new Intl.NumberFormat(currency === 'NGN' ? 'en-NG' : 'en-US', {
+    style: 'currency',
+    currency,
+    // ₦20,000 rather than NGN 20,000.00; dollars keep their cents ($53.40)
+    minimumFractionDigits: currency === 'NGN' && cents % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(cents / 100);
 
 function layout({ preheader, heading, body }) {
   return `<!doctype html>

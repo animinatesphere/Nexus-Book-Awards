@@ -392,7 +392,7 @@ export const FAQS = [
   },
   {
     q: "How much does it cost to enter?",
-    a: "The processing fee is $53.40 per category entry, paid securely through Flutterwave. It supports the promotional, administrative and operational work of the awards, including the media coverage awarded books receive.",
+    a: "The processing fee is {fee} per category entry, paid securely online. It supports the promotional, administrative and operational work of the awards, including the media coverage awarded books receive.",
   },
   {
     q: "Can I enter one book in more than one category?",

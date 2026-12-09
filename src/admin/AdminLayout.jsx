@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, Link } from 'react-router-dom';
-import { LayoutDashboard, BookOpen, MessageSquare, Users, Mail, LogOut, Menu, X, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, BookOpen, MessageSquare, Users, Mail, Settings as SettingsIcon, LogOut, Menu, X, ExternalLink } from 'lucide-react';
 import { useAdminAuth } from './AdminAuth';
 import { Spinner } from './ui';
 
@@ -10,6 +10,7 @@ const NAV = [
   { to: '/admin/messages', label: 'Messages', icon: MessageSquare },
   { to: '/admin/subscribers', label: 'Subscribers', icon: Users },
   { to: '/admin/emails', label: 'Email log', icon: Mail },
+  { to: '/admin/settings', label: 'Settings & prices', icon: SettingsIcon },
 ];
 
 export default function AdminLayout() {

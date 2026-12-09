@@ -24,7 +24,13 @@ export default function Dashboard() {
   const stats = [
     { label: 'Submissions', value: totals.submissions, icon: BookOpen, note: `${totals.last_7_days} in the last 7 days` },
     { label: 'Category entries', value: totals.entries, icon: Layers, note: 'One book can enter several' },
-    { label: 'Paid', value: Number(totals.paid_cents) / 100, money: true, icon: DollarSign, note: `${formatMoney(Number(totals.unpaid_cents))} awaiting payment` },
+    {
+      label: 'Paid (USD)', value: Number(totals.paid_cents) / 100, money: true, icon: DollarSign,
+      note: `${formatMoney(Number(totals.unpaid_cents))} awaiting`
+        + (Number(totals.paid_ngn) || Number(totals.unpaid_ngn)
+          ? ` · Naira: ${formatMoney(Number(totals.paid_ngn), 'NGN')} paid, ${formatMoney(Number(totals.unpaid_ngn), 'NGN')} awaiting`
+          : ''),
+    },
     { label: 'Awaiting review', value: pipeline.reduce((n, s) => n + (byStatus[s] || 0), 0), icon: Clock, note: 'Received, screening or judging' },
   ];
 

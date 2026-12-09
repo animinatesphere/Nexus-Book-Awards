@@ -4,12 +4,26 @@ import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { SITE_INFO } from '../data/nexusContent';
 
-// Flutterwave sends the author back here: /enter/complete?status=…&tx_ref=…&transaction_id=…
+// Payment providers send the author back here:
+//   Paystack:    /enter/complete?provider=paystack&trxref=…&reference=…
+//   Flutterwave: /enter/complete?status=…&tx_ref=…&transaction_id=…
+// We ask our API to verify the payment with the provider before showing "paid".
 export default function EnterComplete() {
   const [params] = useSearchParams();
   const [state, setState] = useState({ phase: 'checking' });
 
   useEffect(() => {
+    const paystackRef = params.get('reference') || params.get('trxref');
+    if (params.get('provider') === 'paystack' || paystackRef) {
+      if (!paystackRef) {
+        setState({ phase: 'unpaid' });
+        return;
+      }
+      api('/payments/paystack/verify', { method: 'POST', body: { reference: paystackRef } })
+        .then((r) => setState({ phase: r.paid ? 'paid' : 'unpaid', reference: r.reference }))
+        .catch(() => setState({ phase: 'unpaid', reference: paystackRef.split('-').slice(0, 3).join('-') }));
+      return;
+    }
     const txRef = params.get('tx_ref');
     const transactionId = params.get('transaction_id');
     if (!txRef || !transactionId || params.get('status') === 'cancelled') {

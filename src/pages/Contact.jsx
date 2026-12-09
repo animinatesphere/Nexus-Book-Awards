@@ -31,7 +31,7 @@ export default function Contact() {
         crumb="Contact"
         eyebrow="Author & publisher support"
         title="We'd love to hear from you"
-        subtitle="Questions about category selection, manual submissions, Flutterwave payments, or Alákọ̀wé Magazine & Book Show features? Our team is here to help."
+        subtitle="Questions about category selection, manual submissions, online payments, or Alákọ̀wé Magazine & Book Show features? Our team is here to help."
         image={IMAGES.writingDesk}
       />
 
@@ -87,7 +87,7 @@ export default function Contact() {
                 <HelpCircle className="w-4 h-4 text-[#9E7918]" /> Manual Payment / Upload Support
               </div>
               <p className="text-xs text-gray-700 leading-relaxed">
-                If you experienced an issue uploading your PDF/ePub or completing Flutterwave checkout, send your PDF, payment receipt, and Western Union MTCN to <strong>{SITE_INFO.email}</strong> with your <em>Book Title and Name</em> in the subject line.
+                If you experienced an issue uploading your PDF/ePub or completing online checkout, send your PDF, payment receipt, and Western Union MTCN to <strong>{SITE_INFO.email}</strong> with your <em>Book Title and Name</em> in the subject line.
               </p>
             </div>
           </Reveal>

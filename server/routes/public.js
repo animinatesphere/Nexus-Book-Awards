@@ -9,6 +9,8 @@ import { sendEmail } from '../email.js';
 import * as tpl from '../emailTemplates.js';
 import { rateLimit } from '../auth.js';
 import { paymentsEnabled, createCheckout, verifyTransaction } from '../payments.js';
+import { paystackEnabled, createPaystackCheckout, verifyPaystack, validPaystackSignature } from '../paystack.js';
+import { getPricing, nairaAvailable, checkoutFor } from '../pricing.js';
 import { toPublicBook, publicName, extractLinks, extractHandles, fileUrl, MEDALS } from '../publicProfile.js';
 import { normaliseSocials, socialList, SOCIAL_PLATFORMS } from '../socials.js';
 
@@ -126,6 +128,7 @@ const submissionSchema = z
     audiobookGiftCode: optionalText(200),
     humanAuthored: z.literal(true, { error: 'You must confirm the human creativity declaration' }),
     consentPublicPage: z.boolean().default(false),
+    residence: z.enum(['NG', 'INTL']).default('INTL'), // NG = based in Nigeria → naira via Paystack
     socials: z.partialRecord(z.enum(Object.keys(SOCIAL_PLATFORMS)), z.string().max(300)).optional().default({}),
     files: z
       .array(z.object({ fileId: z.uuid(), token: z.string().min(10) }))
@@ -144,7 +147,9 @@ const submissionSchema = z
 router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 * 60 * 1000 }), async (req, res) => {
   const d = submissionSchema.parse(req.body);
   const categories = [...new Set(d.categories)];
-  const totalCents = categories.length * config.feePerEntryCents;
+  const checkout = checkoutFor(d.residence, await getPricing());
+  const totalCents = categories.length * checkout.feePerEntry; // cents for USD, kobo for NGN
+  const ipCountry = String(req.headers['x-vercel-ip-country'] || '').slice(0, 2).toUpperCase() || null;
 
   const { submission, files } = await withTransaction(async (db) => {
     const year = new Date().getFullYear();
@@ -156,16 +161,18 @@ router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 *
       `INSERT INTO submissions (reference, author_name, email, phone, book_title, publisher_type, copyright_year, isbn,
          edition_target, categories, synopsis, author_bio, purchase_links, website_and_socials, is_audiobook,
          audiobook_gift_code, human_authored, fee_per_entry_cents, total_cents, currency, payment_tx_ref,
-         consent_public_page, social_links, pen_name, subtitle, submitter_relationship, submitter_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+         consent_public_page, social_links, pen_name, subtitle, submitter_relationship, submitter_name,
+         residence, ip_country, payment_provider)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
        RETURNING *`,
       [
         reference, d.authorName, d.email, d.phone || null, d.bookTitle, d.publisherType, d.copyrightYear, d.isbn || null,
         d.editionTarget, categories, d.synopsis, d.authorBio, d.purchaseLinks || null, d.websiteAndSocials || null,
-        d.isAudiobook, d.isAudiobook ? d.audiobookGiftCode : null, true, config.feePerEntryCents, totalCents,
-        config.currency, txRef, d.consentPublicPage, JSON.stringify(normaliseSocials(d.socials)),
+        d.isAudiobook, d.isAudiobook ? d.audiobookGiftCode : null, true, checkout.feePerEntry, totalCents,
+        checkout.currency, txRef, d.consentPublicPage, JSON.stringify(normaliseSocials(d.socials)),
         d.penName || null, d.subtitle || null, d.submitterRelationship,
         d.submitterRelationship === 'author' ? null : d.submitterName || null,
+        d.residence, ipCountry, checkout.provider,
       ]
     );
     const submission = rows[0];
@@ -206,17 +213,21 @@ router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 *
   ]);
 
   let paymentUrl = null;
-  if (paymentsEnabled()) {
-    try {
+  try {
+    if (submission.payment_provider === 'paystack') {
+      paymentUrl = await createPaystackCheckout({ submission, callbackUrl: `${config.appUrl}/enter/complete?provider=paystack` });
+    } else if (submission.payment_provider === 'flutterwave') {
       paymentUrl = await createCheckout({ submission, redirectUrl: `${config.appUrl}/enter/complete` });
-    } catch (err) {
-      console.error('Flutterwave checkout failed:', err.message);
     }
+  } catch (err) {
+    // The entry is saved either way; the team can send a payment link by email.
+    console.error(`${submission.payment_provider} checkout failed:`, err.message);
   }
 
   res.status(201).json({
     reference: submission.reference,
     totalCents: submission.total_cents,
+    currency: submission.currency,
     categories: submission.categories,
     paymentUrl,
   });
@@ -224,16 +235,17 @@ router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 *
 
 /* ───────────── Payments ───────────── */
 
-async function markPaid(submission, tx, source) {
+/* payment: { id, provider } from the verified transaction. */
+async function markPaid(submission, payment, source) {
   const { rows } = await query(
     `UPDATE submissions SET payment_status = 'paid', payment_provider_id = $2, paid_at = now(), updated_at = now()
       WHERE id = $1 AND payment_status <> 'paid' RETURNING *`,
-    [submission.id, String(tx.id)]
+    [submission.id, String(payment.id)]
   );
   if (!rows[0]) return; // already marked paid (redirect + webhook both fire)
   await query(`INSERT INTO submission_events (submission_id, type, message) VALUES ($1, 'payment', $2)`, [
     submission.id,
-    `Payment of ${tx.currency} ${tx.amount} confirmed via Flutterwave (${source}, transaction ${tx.id})`,
+    `Payment of ${tpl.money(rows[0].total_cents, rows[0].currency)} confirmed via ${payment.provider} (${source}, transaction ${payment.id})`,
   ]);
   const mail = tpl.paymentReceived(rows[0]);
   await Promise.all([
@@ -253,7 +265,7 @@ router.post('/payments/verify', async (req, res) => {
   if (!paymentsEnabled()) return res.status(400).json({ error: 'Online payments are not enabled' });
   const tx = await verifyTransaction(transactionId, submission).catch(() => null);
   if (!tx) return res.json({ paid: false, reference: submission.reference });
-  await markPaid(submission, tx, 'redirect');
+  await markPaid(submission, { id: tx.id, provider: 'Flutterwave' }, 'redirect');
   res.json({ paid: true, reference: submission.reference });
 });
 
@@ -265,10 +277,51 @@ router.post('/payments/webhook', async (req, res) => {
     const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [data.tx_ref]);
     if (rows[0] && rows[0].payment_status !== 'paid') {
       const tx = await verifyTransaction(data.id, rows[0]).catch(() => null);
-      if (tx) await markPaid(rows[0], tx, 'webhook');
+      if (tx) await markPaid(rows[0], { id: tx.id, provider: 'Flutterwave' }, 'webhook');
     }
   }
   res.status(200).end();
+});
+
+/* Paystack (naira) — the author returns to /enter/complete?provider=paystack&reference=… */
+router.post('/payments/paystack/verify', async (req, res) => {
+  const { reference } = z.object({ reference: z.string().min(5).max(100) }).parse(req.body);
+  const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [reference]);
+  const submission = rows[0];
+  if (!submission) return res.status(404).json({ error: 'Entry not found' });
+  if (submission.payment_status === 'paid') return res.json({ paid: true, reference: submission.reference });
+  if (!paystackEnabled()) return res.status(400).json({ error: 'Naira payments are not enabled' });
+  const tx = await verifyPaystack(reference, submission).catch(() => null);
+  if (!tx) return res.json({ paid: false, reference: submission.reference });
+  await markPaid(submission, { id: tx.id, provider: 'Paystack' }, 'redirect');
+  res.json({ paid: true, reference: submission.reference });
+});
+
+/* Paystack webhook: set https://<your-domain>/api/payments/paystack/webhook in the Paystack dashboard. */
+router.post('/payments/paystack/webhook', async (req, res) => {
+  const raw = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
+  if (!validPaystackSignature(raw, req.headers['x-paystack-signature'])) return res.status(401).end();
+  const event = req.body || {};
+  if (event.event === 'charge.success' && event.data?.reference) {
+    const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [String(event.data.reference)]);
+    if (rows[0] && rows[0].payment_status !== 'paid') {
+      // Re-check with Paystack's API rather than trusting the webhook body.
+      const tx = await verifyPaystack(rows[0].payment_tx_ref, rows[0]).catch(() => null);
+      if (tx) await markPaid(rows[0], { id: tx.id, provider: 'Paystack' }, 'webhook');
+    }
+  }
+  res.status(200).end();
+});
+
+/* Prices for the entry form, plus the visitor's country so we can preselect "based in Nigeria". */
+router.get('/pricing', async (req, res) => {
+  const pricing = await getPricing();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    usd: { perEntry: pricing.usdCents, currency: 'USD', online: paymentsEnabled() },
+    ngn: nairaAvailable(pricing) ? { perEntry: pricing.ngnKobo, currency: 'NGN', online: true } : null,
+    country: String(req.headers['x-vercel-ip-country'] || '').slice(0, 2).toUpperCase() || null,
+  });
 });
 
 /* ───────────── Contact & newsletter ───────────── */
@@ -558,7 +611,7 @@ router.get('/og/authors/:slug', async (req, res) => {
 
 router.get('/health', async (_req, res) => {
   await query('SELECT 1');
-  res.json({ ok: true, payments: paymentsEnabled(), email: Boolean(process.env.RESEND_API_KEY || process.env.SMTP_HOST) });
+  res.json({ ok: true, payments: paymentsEnabled(), paystack: paystackEnabled(), email: Boolean(process.env.RESEND_API_KEY || process.env.SMTP_HOST) });
 });
 
 export default router;

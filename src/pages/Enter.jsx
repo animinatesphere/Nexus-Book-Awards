@@ -23,6 +23,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { api, uploadFile, formatMoney } from '../lib/api';
+import { usePricing } from '../lib/pricing';
 import {
   CORE_LITERARY_AWARDS,
   CATEGORY_GROUPS,
@@ -83,6 +84,18 @@ export default function Enter() {
   const [showMoreSocials, setShowMoreSocials] = useState(false);
   const [consentPublicPage, setConsentPublicPage] = useState(true);
 
+  // Pricing: authors based in Nigeria pay in naira through Paystack (when the admin
+  // has set a naira price); everyone else pays in US dollars.
+  const pricing = usePricing();
+  const [residence, setResidence] = useState(null); // 'NG' | 'INTL'; null until chosen or detected
+  useEffect(() => {
+    if (pricing.loaded && residence === null) setResidence(pricing.country === 'NG' ? 'NG' : 'INTL');
+  }, [pricing.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const payInNaira = Boolean(pricing.ngn) && residence === 'NG';
+  const currency = payInNaira ? 'NGN' : 'USD';
+  const feeMinor = payInNaira ? pricing.ngn.perEntry : pricing.usd.perEntry;
+  const money = (n) => formatMoney(n, currency);
+
   const [formData, setFormData] = useState({
     authorName: '',
     penName: '',
@@ -123,8 +136,7 @@ export default function Enter() {
     }
   };
 
-  const feePerEntry = 53.4;
-  const totalFee = (selectedCategories.length * feePerEntry).toFixed(2);
+  const totalFee = money(selectedCategories.length * feeMinor);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -193,6 +205,7 @@ export default function Enter() {
           purchaseLinks: formData.purchaseLinks,
           socials: Object.fromEntries(Object.entries(socials).filter(([, v]) => v.trim())),
           consentPublicPage,
+          residence: payInNaira ? 'NG' : residence || 'INTL',
           isAudiobook,
           audiobookGiftCode: formData.audiobookGiftCode,
           humanAuthored: humanAuthoredConfirmed,
@@ -200,7 +213,8 @@ export default function Enter() {
         },
       });
 
-      // 3. Off to Flutterwave if online payment is enabled, otherwise show the confirmation.
+      // 3. Off to the payment page (Paystack for naira, Flutterwave for dollars) if online payment is on,
+      //    otherwise show the confirmation.
       if (result.paymentUrl) {
         window.location.assign(result.paymentUrl);
         return;
@@ -261,7 +275,7 @@ export default function Enter() {
                 <strong>Selected Categories:</strong> {submitted?.categories.join(' • ')}
               </p>
               <p>
-                <strong>Total:</strong> {submitted && formatMoney(submitted.totalCents)} (payment pending; our team will be in touch if you haven’t paid yet)
+                <strong>Total:</strong> {submitted && formatMoney(submitted.totalCents, submitted.currency)} (payment pending; our team will be in touch if you haven’t paid yet)
               </p>
               <p>
                 <strong>Target Publication Cycle:</strong> {formData.editionTarget}
@@ -311,7 +325,7 @@ export default function Enter() {
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-2">
-                    Add Award Categories ($53.40 per category)
+                    Add Award Categories ({money(feeMinor)} per category)
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <select
@@ -343,7 +357,7 @@ export default function Enter() {
                       >
                         <span className="font-medium text-[#0B1C2D]">{cat}</span>
                         <div className="flex items-center gap-3">
-                          <span className="text-xs font-bold text-[#9E7918]">$53.40</span>
+                          <span className="text-xs font-bold text-[#9E7918]">{money(feeMinor)}</span>
                           {selectedCategories.length > 1 && (
                             <button
                               type="button"
@@ -360,6 +374,43 @@ export default function Enter() {
                   </div>
                 </div>
               </div>
+
+              {/* Where are you based? Decides naira (Paystack) or dollars. */}
+              {pricing.ngn && (
+                <fieldset className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-sm space-y-4">
+                  <legend className="sr-only">Where are you based?</legend>
+                  <div>
+                    <h2 className="font-serif text-2xl font-bold text-[#0B1C2D]">Where are you based?</h2>
+                    <p className="text-sm text-gray-600 mt-1">Authors based in Nigeria can pay in naira with Paystack.</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { value: 'NG', title: 'Nigeria', note: `${formatMoney(pricing.ngn.perEntry, 'NGN')} per category · pay with Paystack (card, bank transfer, USSD)` },
+                      { value: 'INTL', title: 'Outside Nigeria', note: `${formatMoney(pricing.usd.perEntry, 'USD')} per category · pay in US dollars` },
+                    ].map((o) => (
+                      <label
+                        key={o.value}
+                        className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-colors ${
+                          residence === o.value ? 'border-[#C59B27] bg-[#FAF8F4]' : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="residence"
+                          value={o.value}
+                          checked={residence === o.value}
+                          onChange={() => setResidence(o.value)}
+                          className="mt-1"
+                        />
+                        <span>
+                          <span className="block font-semibold text-[#0B1C2D]">{o.title}</span>
+                          <span className="block text-xs text-gray-600 mt-0.5">{o.note}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
 
               {/* Step 2: Author & Book Details */}
               <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-sm space-y-5">
@@ -784,7 +835,7 @@ export default function Enter() {
                   className="w-full py-4 rounded-lg bg-[#C59B27] hover:bg-[#9E7918] text-[#0B1C2D] hover:text-white font-bold uppercase tracking-wider text-sm transition-colors shadow-lg flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-wait"
                 >
                   {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <CreditCard className="w-5 h-5" />}
-                  {submitting ? 'Submitting your entry…' : `Submit Entry & Pay — $${totalFee}`}
+                  {submitting ? 'Submitting your entry…' : `Submit Entry & Pay ${totalFee}${payInNaira ? ' with Paystack' : ''}`}
                 </button>
               </div>
             </form>
@@ -802,15 +853,15 @@ export default function Enter() {
                 <div className="space-y-2 text-sm border-y border-white/10 py-4">
                   <div className="flex justify-between">
                     <span className="text-white/75">Processing Fee per Entry</span>
-                    <span className="font-semibold">$53.40</span>
+                    <span className="font-semibold">{money(feeMinor)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-white/75">Categories Selected</span>
                     <span className="font-semibold">{selectedCategories.length}</span>
                   </div>
                   <div className="flex justify-between text-base font-bold text-[#E2BE53] pt-2">
-                    <span>Total Due (Flutterwave)</span>
-                    <span>${totalFee}</span>
+                    <span>Total Due</span>
+                    <span>{totalFee}</span>
                   </div>
                 </div>
 

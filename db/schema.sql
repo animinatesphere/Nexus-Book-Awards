@@ -137,3 +137,19 @@ ALTER TABLE submissions ADD COLUMN IF NOT EXISTS pen_name               text;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS subtitle               text;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS submitter_relationship text NOT NULL DEFAULT 'author';
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS submitter_name         text;
+
+-- ── Payments by country ──
+-- Authors based in Nigeria pay in naira through Paystack; everyone else in USD.
+-- residence: what the author chose on the form ('NG' or 'INTL').
+-- ip_country: where the request came from (Vercel geo header), to spot mismatches.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS residence        text;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS ip_country       text;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS payment_provider text; -- paystack | flutterwave | null (manual)
+
+-- Site settings the admin can change, e.g. key 'pricing' → {"usdCents": 5340, "ngnKobo": 2000000}
+CREATE TABLE IF NOT EXISTS settings (
+  key         text PRIMARY KEY,
+  value       jsonb NOT NULL,
+  updated_by  uuid REFERENCES admins(id) ON DELETE SET NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);

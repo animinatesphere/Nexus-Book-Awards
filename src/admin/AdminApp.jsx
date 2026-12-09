@@ -9,6 +9,7 @@ import SubmissionDetail from './SubmissionDetail';
 import Messages from './Messages';
 import Subscribers from './Subscribers';
 import EmailLog from './EmailLog';
+import Settings from './Settings';
 
 export default function AdminApp() {
   return (
@@ -22,6 +23,7 @@ export default function AdminApp() {
           <Route path="messages" element={<Messages />} />
           <Route path="subscribers" element={<Subscribers />} />
           <Route path="emails" element={<EmailLog />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
       </Routes>

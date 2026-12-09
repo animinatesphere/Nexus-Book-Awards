@@ -11,7 +11,8 @@ import adminRoutes from './routes/admin.js';
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', true);
-app.use(express.json({ limit: '4mb' })); // upload chunks are ~2.7 MB of base64
+// Keep the raw bytes of small requests: Paystack signs the exact body it sends.
+app.use(express.json({ limit: '4mb', verify: (req, _res, buf) => { if (buf.length < 100_000) req.rawBody = buf; } })); // upload chunks are ~2.7 MB of base64
 
 app.use('/api', publicRoutes);
 app.use('/api/admin', adminRoutes);

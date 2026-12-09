@@ -7,6 +7,10 @@ import * as tpl from '../emailTemplates.js';
 import { createSessionCookie, clearSessionCookie, requireAdmin, rateLimit } from '../auth.js';
 import { slugify } from '../publicProfile.js';
 import { normaliseSocials, SOCIAL_PLATFORMS } from '../socials.js';
+import { getPricing, savePricing } from '../pricing.js';
+import { paystackEnabled } from '../paystack.js';
+import { paymentsEnabled as flutterwaveEnabled } from '../payments.js';
+import { config } from '../config.js';
 
 const router = Router();
 
@@ -43,13 +47,15 @@ router.get('/stats', async (_req, res) => {
   const [totals, byStatus, byCycle, recent, daily, topCats, unread] = await Promise.all([
     query(`SELECT count(*)::int AS submissions,
                   coalesce(sum(cardinality(categories)), 0)::int AS entries,
-                  coalesce(sum(total_cents) FILTER (WHERE payment_status = 'paid'), 0)::bigint AS paid_cents,
-                  coalesce(sum(total_cents) FILTER (WHERE payment_status = 'unpaid'), 0)::bigint AS unpaid_cents,
+                  coalesce(sum(total_cents) FILTER (WHERE payment_status = 'paid' AND currency = 'USD'), 0)::bigint AS paid_cents,
+                  coalesce(sum(total_cents) FILTER (WHERE payment_status = 'unpaid' AND currency = 'USD'), 0)::bigint AS unpaid_cents,
+                  coalesce(sum(total_cents) FILTER (WHERE payment_status = 'paid' AND currency = 'NGN'), 0)::bigint AS paid_ngn,
+                  coalesce(sum(total_cents) FILTER (WHERE payment_status = 'unpaid' AND currency = 'NGN'), 0)::bigint AS unpaid_ngn,
                   count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS last_7_days
              FROM submissions`),
     query(`SELECT status, count(*)::int AS n FROM submissions GROUP BY status`),
     query(`SELECT edition_target AS cycle, count(*)::int AS n FROM submissions GROUP BY 1 ORDER BY 2 DESC`),
-    query(`SELECT id, reference, author_name, book_title, status, payment_status, total_cents, created_at
+    query(`SELECT id, reference, author_name, book_title, status, payment_status, total_cents, currency, created_at
              FROM submissions ORDER BY created_at DESC LIMIT 6`),
     query(`SELECT to_char(d, 'YYYY-MM-DD') AS day, count(s.id)::int AS n
              FROM generate_series(current_date - 29, current_date, interval '1 day') d
@@ -122,7 +128,8 @@ router.get('/submissions.csv', async (req, res) => {
   const { rows } = await query(
     `SELECT reference, created_at, author_name, pen_name, submitter_relationship, submitter_name, email, phone,
             book_title, subtitle, publisher_type, copyright_year, isbn,
-            edition_target, categories, status, payment_status, total_cents, paid_at
+            edition_target, categories, status, payment_status, currency, total_cents, payment_provider,
+            residence, ip_country, paid_at
        FROM submissions ${sql} ORDER BY created_at DESC`,
     params
   );
@@ -276,6 +283,31 @@ router.patch('/submissions/:id', async (req, res) => {
   }
 
   res.json({ submission: updated });
+});
+
+/* ───────────── Settings: entry prices ───────────── */
+
+router.get('/settings', async (_req, res) => {
+  const pricing = await getPricing();
+  res.json({
+    pricing,
+    payments: {
+      paystack: paystackEnabled(),
+      flutterwave: flutterwaveEnabled(),
+      paystackWebhookUrl: `${config.appUrl}/api/payments/paystack/webhook`,
+    },
+  });
+});
+
+const pricingSchema = z.object({
+  usdCents: z.number().int().min(100).max(10_000_000),
+  ngnKobo: z.number().int().min(10_000).max(1_000_000_000).nullable(), // ₦100 – ₦10m; null turns naira off
+});
+
+router.put('/settings/pricing', async (req, res) => {
+  const body = pricingSchema.parse(req.body);
+  const pricing = await savePricing(body, req.admin.id);
+  res.json({ pricing });
 });
 
 /* Resend the confirmation email (e.g. the author says it never arrived). */

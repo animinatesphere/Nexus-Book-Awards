@@ -16,8 +16,10 @@ import MedallionBadge from '../components/MedallionBadge';
 import PageHero from '../components/PageHero';
 import { Reveal, Photo } from '../components/Motion';
 import { IMAGES } from '../data/images';
+import { usePricing, feeText } from '../lib/pricing';
 
 export default function Guidelines() {
+  const pricing = usePricing();
   return (
     <div>
       <PageHero
@@ -162,7 +164,7 @@ export default function Guidelines() {
           </h2>
           <p className="text-gray-700 mt-3 leading-relaxed">
             You may submit multiple books and a title in multiple categories, but an entry fee of{' '}
-            <strong>{SITE_INFO.entryFee}</strong> is required for each book and each category entered. To get featured in our quarterly magazine publication, all entries must be submitted on our website by the final entry deadline of{' '}
+            <strong>{feeText(pricing)}</strong> is required for each book and each category entered. To get featured in our quarterly magazine publication, all entries must be submitted on our website by the final entry deadline of{' '}
             <strong>{SITE_INFO.finalDeadline}</strong>.
           </p>
         </div>
@@ -244,7 +246,7 @@ export default function Guidelines() {
           </div>
 
           <div className="bg-white rounded-xl p-6 border border-[#C59B27]/40 text-sm text-gray-700 leading-relaxed">
-            <strong className="text-[#0B1C2D]">Alternative / Manual Submission Assistance:</strong> If you have an issue with your upload or online Flutterwave payment, please submit manually by completing your payment transfer via Western Union or your preferred payment method and emailing your PDF, payment receipt, and MTCN to{' '}
+            <strong className="text-[#0B1C2D]">Alternative / Manual Submission Assistance:</strong> If you have an issue with your upload or online payment, please submit manually by completing your payment transfer via Western Union or your preferred payment method and emailing your PDF, payment receipt, and MTCN to{' '}
             <a href={`mailto:${SITE_INFO.email}`} className="text-[#9E7918] font-bold underline">
               {SITE_INFO.email}
             </a>{' '}

@@ -142,6 +142,12 @@ export default function SubmissionDetail() {
               <Field label="Copyright year">{String(s.copyright_year)}</Field>
               <Field label="ISBN">{s.isbn}</Field>
               <Field label="Magazine cycle">{s.edition_target}</Field>
+              <Field label="Based in">
+                {s.residence === 'NG' ? 'Nigeria' : s.residence === 'INTL' ? 'Outside Nigeria' : null}
+                {s.residence && s.ip_country && ((s.residence === 'NG') !== (s.ip_country === 'NG'))
+                  ? ` (note: submitted from ${s.ip_country})` : ''}
+              </Field>
+              <Field label="Payment method">{{ paystack: 'Paystack (naira)', flutterwave: 'Flutterwave' }[s.payment_provider] || (s.payment_provider === null ? 'Manual / not online' : null)}</Field>
               <Field label="Audiobook">{s.is_audiobook ? `Yes, gift code: ${s.audiobook_gift_code}` : 'No'}</Field>
               <Field label="Purchase links">{s.purchase_links}</Field>
               <Field label="Website & socials">
@@ -154,7 +160,7 @@ export default function SubmissionDetail() {
               <Field label="Public page consent">{s.consent_public_page ? 'Yes, may be featured if awarded' : 'No'}</Field>
             </dl>
             <div className="mt-5 pt-5 border-t border-gray-100">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2">Categories ({s.categories.length} × {formatMoney(s.fee_per_entry_cents)})</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2">Categories ({s.categories.length} × {formatMoney(s.fee_per_entry_cents, s.currency)})</p>
               <div className="flex flex-wrap gap-2">
                 {s.categories.map((c) => <span key={c} className="px-2.5 py-1 rounded-full bg-[#F1ECE1] text-xs text-[#0B1C2D]">{c}</span>)}
               </div>

@@ -49,7 +49,7 @@ export const PAGES = {
       {
         '@context': 'https://schema.org',
         '@type': 'FAQPage',
-        mainEntity: FAQS.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+        mainEntity: FAQS.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace('{fee}', SITE_INFO.entryFee) } })),
       },
     ],
     priority: '1.0',

@@ -19,6 +19,7 @@ import {
 import MedallionBadge from '../components/MedallionBadge';
 import BookCover, { MEDAL_LABEL } from '../components/BookCover';
 import { api } from '../lib/api';
+import { usePricing, feeText } from '../lib/pricing';
 import { Reveal, CountUp, Photo, SectionHeading } from '../components/Motion';
 import { IMAGES } from '../data/images';
 import {
@@ -77,6 +78,7 @@ export default function Home() {
   // Real medalists published from the admin. Loaded after hydration, so the
   // prerendered page shows the invitation card until books arrive.
   const [medalists, setMedalists] = useState([]);
+  const pricing = usePricing();
   useEffect(() => {
     api('/books?limit=8').then((d) => setMedalists(d.items || [])).catch(() => {});
   }, []);
@@ -757,7 +759,7 @@ export default function Home() {
                   </button>
                   <div className={`grid transition-[grid-template-rows] duration-500 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
                     <div className="overflow-hidden">
-                      <p className="px-6 pb-5 text-sm text-gray-600 leading-relaxed">{f.a}</p>
+                      <p className="px-6 pb-5 text-sm text-gray-600 leading-relaxed">{f.a.replace('{fee}', feeText(pricing))}</p>
                     </div>
                   </div>
                 </Reveal>
