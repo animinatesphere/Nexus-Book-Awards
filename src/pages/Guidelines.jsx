@@ -9,7 +9,6 @@ import {
   AlertCircle,
   Mail,
   ArrowRight,
-  Sparkles,
 } from 'lucide-react';
 import { SUBMISSION_STEPS, DEADLINES, SITE_INFO } from '../data/nexusContent';
 import MedallionBadge from '../components/MedallionBadge';
@@ -278,25 +277,25 @@ export default function Guidelines() {
               </h3>
               <ul className="space-y-2.5 text-sm text-gray-700">
                 <li className="flex items-start gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[#C59B27] shrink-0 mt-1" />
+                  <CheckCircle2 className="w-4 h-4 text-[#C59B27] shrink-0 mt-0.5" />
                   <span>
                     Each medalist book receives the <strong>Nexus Medallion</strong> and <strong>one personalized award certificate</strong>.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[#C59B27] shrink-0 mt-1" />
+                  <CheckCircle2 className="w-4 h-4 text-[#C59B27] shrink-0 mt-0.5" />
                   <span>
                     Exclusive winner promotions in both <strong>Alákọ̀wé Book Show (podcast)</strong> and <strong>Alákọ̀wé Magazine</strong> features.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[#C59B27] shrink-0 mt-1" />
+                  <CheckCircle2 className="w-4 h-4 text-[#C59B27] shrink-0 mt-0.5" />
                   <span>
                     <strong>High-resolution versions of the seal artwork</strong> for book covers and promotional materials.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[#C59B27] shrink-0 mt-1" />
+                  <CheckCircle2 className="w-4 h-4 text-[#C59B27] shrink-0 mt-0.5" />
                   <span>
                     Each <strong>finalist book</strong> receives a <strong>free high-resolution digital seal</strong>.
                   </span>

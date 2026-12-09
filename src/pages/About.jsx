@@ -7,7 +7,6 @@ import {
   FileCheck2,
   Scale,
   Users,
-  Sparkles,
   ArrowRight,
 } from 'lucide-react';
 import { MODUS_OPERANDI_BENEFITS, SITE_INFO } from '../data/nexusContent';
@@ -74,8 +73,7 @@ export default function About() {
               <Photo src={IMAGES.sunReading} alt="Reading in sunlight" className="w-full h-full" />
             </div>
             <div className="absolute right-4 bottom-10 max-w-[260px] bg-[#0B1C2D] text-white rounded-2xl p-6 shadow-2xl animate-float-slow">
-              <Sparkles className="w-6 h-6 text-[#E2BE53]" />
-              <h3 className="font-serif text-2xl font-bold mt-2">Our Mission</h3>
+              <h3 className="font-serif text-2xl font-bold">Our Mission</h3>
               <p className="text-xs text-white/75 leading-relaxed mt-2">
                 To recognise and honour outstanding books across all genres and forms of publishing, through a fair and distinguished awards programme.
               </p>

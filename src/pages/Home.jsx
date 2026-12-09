@@ -10,7 +10,6 @@ import {
   Globe,
   Star,
   ShieldCheck,
-  Sparkles,
   Plus,
   Quote,
   CalendarDays,
@@ -106,7 +105,7 @@ export default function Home() {
                 className="hero-in inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur border border-[#C59B27]/40 text-[#E2BE53] text-xs font-semibold uppercase tracking-[0.2em]"
                 style={{ animationDelay: '0ms' }}
               >
-                <Sparkles className="w-3.5 h-3.5" /> International Literary Recognition
+                International Literary Recognition
               </div>
 
               <h1
