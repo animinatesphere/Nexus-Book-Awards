@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { api, formatMoney } from '../lib/api';
 import { PageTitle, Spinner, ErrorNote, StatusBadge, PaymentBadge, STATUS_META, PAYMENT_META, fmtDate, input, btn } from './ui';
@@ -7,6 +7,7 @@ import { DEADLINES } from '../data/nexusContent';
 
 export default function Submissions() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState(params.get('q') || '');
@@ -87,7 +88,15 @@ export default function Submissions() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {data.items.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#FAF8F4]/70 transition-colors">
+                  <tr
+                    key={s.id}
+                    // Whole row opens the entry; the title stays a real link for keyboard and new-tab clicks.
+                    onClick={(e) => {
+                      if (e.target.closest('a') || window.getSelection()?.toString()) return;
+                      navigate(`/admin/submissions/${s.id}`);
+                    }}
+                    className="cursor-pointer hover:bg-[#FAF8F4] transition-colors"
+                  >
                     <td className="px-4 py-3">
                       <Link to={`/admin/submissions/${s.id}`} className="font-semibold text-[#0B1C2D] hover:text-[#9E7918]">{s.book_title}</Link>
                       <p className="text-xs text-gray-400">
