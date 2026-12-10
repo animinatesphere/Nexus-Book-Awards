@@ -14,6 +14,7 @@ export const SITE_INFO = {
   // Official social profiles. Add more here (facebook, x, tiktok…) as they go live.
   socials: {
     instagram: "https://www.instagram.com/nexusbookawards",
+    facebook: "https://www.facebook.com/share/1CMPKZruZD/",
   },
 };
 

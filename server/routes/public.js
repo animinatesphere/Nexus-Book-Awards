@@ -162,8 +162,8 @@ router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 *
          edition_target, categories, synopsis, author_bio, purchase_links, website_and_socials, is_audiobook,
          audiobook_gift_code, human_authored, fee_per_entry_cents, total_cents, currency, payment_tx_ref,
          consent_public_page, social_links, pen_name, subtitle, submitter_relationship, submitter_name,
-         residence, ip_country, payment_provider)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
+         residence, ip_country, payment_provider, checkout_pending)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)
        RETURNING *`,
       [
         reference, d.authorName, d.email, d.phone || null, d.bookTitle, d.publisherType, d.copyrightYear, d.isbn || null,
@@ -172,7 +172,7 @@ router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 *
         checkout.currency, txRef, d.consentPublicPage, JSON.stringify(normaliseSocials(d.socials)),
         d.penName || null, d.subtitle || null, d.submitterRelationship,
         d.submitterRelationship === 'author' ? null : d.submitterName || null,
-        d.residence, ipCountry, checkout.provider,
+        d.residence, ipCountry, checkout.provider, Boolean(checkout.provider),
       ]
     );
     const submission = rows[0];
@@ -196,33 +196,26 @@ router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 *
 
     await db.query(
       `INSERT INTO submission_events (submission_id, type, message) VALUES ($1, 'created', $2)`,
-      [submission.id, `Entry submitted online with ${categories.length} categor${categories.length === 1 ? 'y' : 'ies'} and ${attached.length} file(s)`]
+      [submission.id, `Entry ${submission.checkout_pending ? 'started' : 'submitted'} online with ${categories.length} categor${categories.length === 1 ? 'y' : 'ies'} and ${attached.length} file(s)${submission.checkout_pending ? '; waiting for payment' : ''}`]
     );
     return { submission, files: attached };
   });
 
-  // Emails go out after the entry is safely saved. Awaited so they finish before
-  // the serverless function is frozen; failures are logged, not thrown.
-  const author = tpl.authorConfirmation(submission);
-  const admin = tpl.adminNewSubmission(submission, files);
-  await Promise.all([
-    sendEmail({ to: submission.email, ...author, template: 'author_confirmation', submissionId: submission.id }),
-    config.adminNotifyEmails.length
-      ? sendEmail({ to: config.adminNotifyEmails, ...admin, replyTo: submission.email, template: 'admin_new_submission', submissionId: submission.id })
-      : null,
-  ]);
-
+  // Online payers: the entry only counts once paid, so the confirmation emails
+  // are sent from markPaid. If the checkout link can't be created, fall back to
+  // a normal unpaid entry that the team follows up by email.
   let paymentUrl = null;
-  try {
-    if (submission.payment_provider === 'paystack') {
-      paymentUrl = await createPaystackCheckout({ submission, callbackUrl: `${config.appUrl}/enter/complete?provider=paystack` });
-    } else if (submission.payment_provider === 'flutterwave') {
-      paymentUrl = await createCheckout({ submission, redirectUrl: `${config.appUrl}/enter/complete` });
+  if (submission.checkout_pending) {
+    paymentUrl = await startCheckout(submission).catch((err) => {
+      console.error(`${submission.payment_provider} checkout failed:`, err.message);
+      return null;
+    });
+    if (!paymentUrl) {
+      await query(`UPDATE submissions SET checkout_pending = false WHERE id = $1`, [submission.id]);
+      submission.checkout_pending = false;
     }
-  } catch (err) {
-    // The entry is saved either way; the team can send a payment link by email.
-    console.error(`${submission.payment_provider} checkout failed:`, err.message);
   }
+  if (!submission.checkout_pending) await sendEntryEmails(submission, files);
 
   res.status(201).json({
     reference: submission.reference,
@@ -235,10 +228,45 @@ router.post('/submissions', rateLimit({ key: 'submit', limit: 10, windowMs: 60 *
 
 /* ───────────── Payments ───────────── */
 
+/* Entry received emails (author + team). Awaited so they finish before the
+   serverless function is frozen; failures are logged, not thrown. */
+async function sendEntryEmails(submission, files, adminPrefix = '') {
+  const author = tpl.authorConfirmation(submission);
+  const admin = tpl.adminNewSubmission(submission, files);
+  await Promise.all([
+    sendEmail({ to: submission.email, ...author, template: 'author_confirmation', submissionId: submission.id }),
+    config.adminNotifyEmails.length
+      ? sendEmail({ to: config.adminNotifyEmails, ...admin, subject: adminPrefix + admin.subject, replyTo: submission.email, template: 'admin_new_submission', submissionId: submission.id })
+      : null,
+  ]);
+}
+
+/* Creates a hosted checkout for the entry's current payment_tx_ref. */
+function startCheckout(submission) {
+  const back = `${config.appUrl}/enter/complete`;
+  return submission.payment_provider === 'paystack'
+    ? createPaystackCheckout({ submission, callbackUrl: `${back}?provider=paystack` })
+    : createCheckout({ submission, redirectUrl: back });
+}
+
+/* Each checkout attempt has its own tx ref ("NBA-2026-00012-1a2b3c4d"), so a payment
+   made on an older attempt still finds its entry through the reference prefix. */
+async function findByTxRef(txRef) {
+  const ref = String(txRef || '');
+  const m = ref.match(/^(NBA-\d{4}-\d{5,})-[a-f0-9]{8}$/);
+  const { rows } = await query(
+    `SELECT * FROM submissions WHERE payment_tx_ref = $1 OR reference = $2 ORDER BY (payment_tx_ref = $1) DESC LIMIT 1`,
+    [ref, m ? m[1] : null]
+  );
+  return rows[0] || null;
+}
+
+const paymentState = (s) => ({ paid: s.payment_status === 'paid', pending: s.checkout_pending, reference: s.reference });
+
 /* payment: { id, provider } from the verified transaction. */
 async function markPaid(submission, payment, source) {
   const { rows } = await query(
-    `UPDATE submissions SET payment_status = 'paid', payment_provider_id = $2, paid_at = now(), updated_at = now()
+    `UPDATE submissions SET payment_status = 'paid', checkout_pending = false, payment_provider_id = $2, paid_at = now(), updated_at = now()
       WHERE id = $1 AND payment_status <> 'paid' RETURNING *`,
     [submission.id, String(payment.id)]
   );
@@ -247,6 +275,12 @@ async function markPaid(submission, payment, source) {
     submission.id,
     `Payment of ${tpl.money(rows[0].total_cents, rows[0].currency)} confirmed via ${payment.provider} (${source}, transaction ${payment.id})`,
   ]);
+  if (submission.checkout_pending) {
+    // First time this entry counts: send the full "entry received" emails (they show it as paid).
+    const { rows: files } = await query(`SELECT id, kind, filename, size_bytes FROM files WHERE submission_id = $1`, [submission.id]);
+    await sendEntryEmails(rows[0], files, '[Paid] ');
+    return;
+  }
   const mail = tpl.paymentReceived(rows[0]);
   await Promise.all([
     sendEmail({ to: rows[0].email, ...mail, template: 'payment_received', submissionId: submission.id }),
@@ -258,13 +292,12 @@ async function markPaid(submission, payment, source) {
 
 router.post('/payments/verify', async (req, res) => {
   const { txRef, transactionId } = z.object({ txRef: z.string().max(100), transactionId: z.string().max(50) }).parse(req.body);
-  const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [txRef]);
-  const submission = rows[0];
+  const submission = await findByTxRef(txRef);
   if (!submission) return res.status(404).json({ error: 'Entry not found' });
-  if (submission.payment_status === 'paid') return res.json({ paid: true, reference: submission.reference });
+  if (submission.payment_status === 'paid') return res.json(paymentState(submission));
   if (!paymentsEnabled()) return res.status(400).json({ error: 'Online payments are not enabled' });
   const tx = await verifyTransaction(transactionId, submission).catch(() => null);
-  if (!tx) return res.json({ paid: false, reference: submission.reference });
+  if (!tx) return res.json(paymentState(submission));
   await markPaid(submission, { id: tx.id, provider: 'Flutterwave' }, 'redirect');
   res.json({ paid: true, reference: submission.reference });
 });
@@ -274,10 +307,10 @@ router.post('/payments/webhook', async (req, res) => {
   if (!expected || req.headers['verif-hash'] !== expected) return res.status(401).end();
   const data = req.body?.data;
   if (data?.tx_ref && data?.id) {
-    const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [data.tx_ref]);
-    if (rows[0] && rows[0].payment_status !== 'paid') {
-      const tx = await verifyTransaction(data.id, rows[0]).catch(() => null);
-      if (tx) await markPaid(rows[0], { id: tx.id, provider: 'Flutterwave' }, 'webhook');
+    const s = await findByTxRef(data.tx_ref);
+    if (s && s.payment_status !== 'paid') {
+      const tx = await verifyTransaction(data.id, s).catch(() => null);
+      if (tx) await markPaid(s, { id: tx.id, provider: 'Flutterwave' }, 'webhook');
     }
   }
   res.status(200).end();
@@ -286,13 +319,12 @@ router.post('/payments/webhook', async (req, res) => {
 /* Paystack (naira) — the author returns to /enter/complete?provider=paystack&reference=… */
 router.post('/payments/paystack/verify', async (req, res) => {
   const { reference } = z.object({ reference: z.string().min(5).max(100) }).parse(req.body);
-  const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [reference]);
-  const submission = rows[0];
+  const submission = await findByTxRef(reference);
   if (!submission) return res.status(404).json({ error: 'Entry not found' });
-  if (submission.payment_status === 'paid') return res.json({ paid: true, reference: submission.reference });
+  if (submission.payment_status === 'paid') return res.json(paymentState(submission));
   if (!paystackEnabled()) return res.status(400).json({ error: 'Naira payments are not enabled' });
   const tx = await verifyPaystack(reference, submission).catch(() => null);
-  if (!tx) return res.json({ paid: false, reference: submission.reference });
+  if (!tx) return res.json(paymentState(submission));
   await markPaid(submission, { id: tx.id, provider: 'Paystack' }, 'redirect');
   res.json({ paid: true, reference: submission.reference });
 });
@@ -303,14 +335,43 @@ router.post('/payments/paystack/webhook', async (req, res) => {
   if (!validPaystackSignature(raw, req.headers['x-paystack-signature'])) return res.status(401).end();
   const event = req.body || {};
   if (event.event === 'charge.success' && event.data?.reference) {
-    const { rows } = await query(`SELECT * FROM submissions WHERE payment_tx_ref = $1`, [String(event.data.reference)]);
-    if (rows[0] && rows[0].payment_status !== 'paid') {
+    const ref = String(event.data.reference);
+    const s = await findByTxRef(ref);
+    if (s && s.payment_status !== 'paid') {
       // Re-check with Paystack's API rather than trusting the webhook body.
-      const tx = await verifyPaystack(rows[0].payment_tx_ref, rows[0]).catch(() => null);
-      if (tx) await markPaid(rows[0], { id: tx.id, provider: 'Paystack' }, 'webhook');
+      const tx = await verifyPaystack(ref, s).catch(() => null);
+      if (tx) await markPaid(s, { id: tx.id, provider: 'Paystack' }, 'webhook');
     }
   }
   res.status(200).end();
+});
+
+/* Payment status for the return page (e.g. after the author cancelled checkout). */
+router.get('/payments/status', async (req, res) => {
+  const s = await findByTxRef(String(req.query.ref || '').slice(0, 100));
+  if (!s) return res.status(404).json({ error: 'Entry not found' });
+  res.json(paymentState(s));
+});
+
+/* "Pay now" on the return page: a fresh checkout for an unfinished entry,
+   so the author doesn't have to fill in the form again. */
+router.post('/payments/retry', rateLimit({ key: 'pay-retry', limit: 20, windowMs: 60 * 60 * 1000 }), async (req, res) => {
+  const { ref } = z.object({ ref: z.string().min(5).max(100) }).parse(req.body);
+  const s = await findByTxRef(ref);
+  if (!s) return res.status(404).json({ error: 'Entry not found' });
+  if (s.payment_status === 'paid') return res.json(paymentState(s));
+  if (!s.checkout_pending || !s.payment_provider) {
+    return res.status(409).json({ error: 'This entry can’t be paid online any more. Please contact us and we’ll help.' });
+  }
+  // Providers refuse to reuse a reference that was already started, so each attempt gets a new one.
+  const txRef = `${s.reference}-${crypto.randomBytes(4).toString('hex')}`;
+  const { rows } = await query(`UPDATE submissions SET payment_tx_ref = $2, updated_at = now() WHERE id = $1 RETURNING *`, [s.id, txRef]);
+  const paymentUrl = await startCheckout(rows[0]).catch((err) => {
+    console.error(`${s.payment_provider} retry checkout failed:`, err.message);
+    return null;
+  });
+  if (!paymentUrl) return res.status(502).json({ error: 'The payment page isn’t available right now. Please try again in a few minutes.' });
+  res.json({ paid: false, paymentUrl });
 });
 
 /* Prices for the entry form, plus the visitor's country so we can preselect "based in Nigeria". */

@@ -43,6 +43,8 @@ export async function createPaystackCheckout({ submission, callbackUrl }) {
       reference: submission.payment_tx_ref,
       callback_url: callbackUrl,
       metadata: {
+        // Where Paystack sends the author if they press "Cancel payment".
+        cancel_action: `${callbackUrl}&reference=${encodeURIComponent(submission.payment_tx_ref)}`,
         reference: submission.reference,
         book_title: submission.book_title,
         custom_fields: [
@@ -60,7 +62,8 @@ export async function verifyPaystack(reference, submission) {
   const tx = await paystack(`/transaction/verify/${encodeURIComponent(reference)}`);
   const ok =
     tx.status === 'success' &&
-    tx.reference === submission.payment_tx_ref &&
+    // Each "Pay now" retry gets a new ref, all starting with the entry reference.
+    String(tx.reference).startsWith(`${submission.reference}-`) &&
     tx.currency === submission.currency &&
     Number(tx.amount) >= submission.total_cents;
   return ok ? tx : null;

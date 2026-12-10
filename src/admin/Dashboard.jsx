@@ -22,7 +22,7 @@ export default function Dashboard() {
   const decided = ['gold', 'silver', 'bronze', 'not_awarded', 'declined'];
 
   const stats = [
-    { label: 'Submissions', value: totals.submissions, icon: BookOpen, note: `${totals.last_7_days} in the last 7 days` },
+    { label: 'Submissions', value: totals.submissions, icon: BookOpen, note: `${totals.last_7_days} in the last 7 days` + (totals.unfinished ? ` · ${totals.unfinished} unfinished checkout${totals.unfinished === 1 ? '' : 's'} not counted` : '') },
     { label: 'Category entries', value: totals.entries, icon: Layers, note: 'One book can enter several' },
     {
       label: 'Paid (USD)', value: Number(totals.paid_cents) / 100, money: true, icon: DollarSign,

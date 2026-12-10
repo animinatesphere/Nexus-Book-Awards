@@ -51,7 +51,7 @@ export async function verifyTransaction(transactionId, submission) {
   const tx = await flw(`/transactions/${encodeURIComponent(transactionId)}/verify`);
   const ok =
     tx.status === 'successful' &&
-    tx.tx_ref === submission.payment_tx_ref &&
+    String(tx.tx_ref).startsWith(`${submission.reference}-`) &&
     tx.currency === submission.currency &&
     Math.round(Number(tx.amount) * 100) >= submission.total_cents;
   return ok ? tx : null;

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, CheckCircle2, ArrowRight, Instagram } from 'lucide-react';
+import { Mail, CheckCircle2, ArrowRight, Instagram, Facebook } from 'lucide-react';
 import { SITE_INFO } from '../data/nexusContent';
 import { IMAGES } from '../data/images';
 import MedallionBadge from './MedallionBadge';
@@ -86,7 +86,7 @@ export default function Footer() {
             >
               <Mail className="w-4 h-4" /> {SITE_INFO.email}
             </a>
-            <div className="mt-4 flex items-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               <a
                 href={SITE_INFO.socials.instagram}
                 target="_blank"
@@ -95,6 +95,15 @@ export default function Footer() {
                 className="inline-flex items-center gap-2 px-3 py-2 rounded-full border border-white/20 text-sm text-white/85 hover:border-[#E2BE53] hover:text-[#E2BE53] transition-colors"
               >
                 <Instagram className="w-4 h-4" /> @nexusbookawards
+              </a>
+              <a
+                href={SITE_INFO.socials.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Nexus Book Awards on Facebook"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-full border border-white/20 text-sm text-white/85 hover:border-[#E2BE53] hover:text-[#E2BE53] transition-colors"
+              >
+                <Facebook className="w-4 h-4" /> Facebook
               </a>
             </div>
           </div>

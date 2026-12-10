@@ -109,6 +109,11 @@ export default function SubmissionDetail() {
           <div className="flex flex-wrap items-center gap-2 mt-4">
             <StatusBadge status={s.status} />
             <PaymentBadge status={s.payment_status} />
+            {s.checkout_pending && (
+              <span className="text-xs font-semibold rounded-full px-2.5 py-1 bg-amber-100 text-amber-800">
+                Unfinished checkout: not counted as an entry until paid
+              </span>
+            )}
             <span className="text-sm font-semibold text-[#E2BE53] ml-1">{formatMoney(s.total_cents, s.currency)}</span>
           </div>
         </div>

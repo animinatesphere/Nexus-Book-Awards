@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, CheckCircle2, Clock, HelpCircle, Send, Instagram } from 'lucide-react';
+import { Mail, CheckCircle2, Clock, HelpCircle, Send, Instagram, Facebook } from 'lucide-react';
 import { SITE_INFO } from '../data/nexusContent';
 import { api } from '../lib/api';
 import PageHero from '../components/PageHero';
@@ -67,6 +67,14 @@ export default function Contact() {
                 className="flex items-center gap-2 text-sm font-semibold text-[#0B1C2D] hover:text-[#9E7918]"
               >
                 <Instagram className="w-4 h-4" /> Follow @nexusbookawards on Instagram
+              </a>
+              <a
+                href={SITE_INFO.socials.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 text-sm font-semibold text-[#0B1C2D] hover:text-[#9E7918]"
+              >
+                <Facebook className="w-4 h-4" /> Like Nexus Book Awards on Facebook
               </a>
             </div>
 

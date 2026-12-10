@@ -161,3 +161,7 @@ ALTER TABLE newsletter_subscribers ADD COLUMN IF NOT EXISTS name   text;
 ALTER TABLE newsletter_subscribers ADD COLUMN IF NOT EXISTS source text;
 ALTER TABLE newsletter_subscribers ADD COLUMN IF NOT EXISTS unsubscribe_token text NOT NULL DEFAULT encode(gen_random_bytes(24), 'hex');
 CREATE UNIQUE INDEX IF NOT EXISTS newsletter_unsubscribe_token_idx ON newsletter_subscribers (unsubscribe_token);
+
+-- Entries paying online (Paystack / Flutterwave) stay "unfinished" until paid:
+-- hidden from the admin list and totals, and no confirmation emails go out.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS checkout_pending boolean NOT NULL DEFAULT false;

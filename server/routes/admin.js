@@ -51,17 +51,18 @@ router.get('/stats', async (_req, res) => {
                   coalesce(sum(total_cents) FILTER (WHERE payment_status = 'unpaid' AND currency = 'USD'), 0)::bigint AS unpaid_cents,
                   coalesce(sum(total_cents) FILTER (WHERE payment_status = 'paid' AND currency = 'NGN'), 0)::bigint AS paid_ngn,
                   coalesce(sum(total_cents) FILTER (WHERE payment_status = 'unpaid' AND currency = 'NGN'), 0)::bigint AS unpaid_ngn,
-                  count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS last_7_days
-             FROM submissions`),
-    query(`SELECT status, count(*)::int AS n FROM submissions GROUP BY status`),
-    query(`SELECT edition_target AS cycle, count(*)::int AS n FROM submissions GROUP BY 1 ORDER BY 2 DESC`),
+                  count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS last_7_days,
+                  (SELECT count(*) FROM submissions WHERE checkout_pending)::int AS unfinished
+             FROM submissions WHERE NOT checkout_pending`),
+    query(`SELECT status, count(*)::int AS n FROM submissions WHERE NOT checkout_pending GROUP BY status`),
+    query(`SELECT edition_target AS cycle, count(*)::int AS n FROM submissions WHERE NOT checkout_pending GROUP BY 1 ORDER BY 2 DESC`),
     query(`SELECT id, reference, author_name, book_title, status, payment_status, total_cents, currency, created_at
-             FROM submissions ORDER BY created_at DESC LIMIT 6`),
+             FROM submissions WHERE NOT checkout_pending ORDER BY created_at DESC LIMIT 6`),
     query(`SELECT to_char(d, 'YYYY-MM-DD') AS day, count(s.id)::int AS n
              FROM generate_series(current_date - 29, current_date, interval '1 day') d
-             LEFT JOIN submissions s ON s.created_at::date = d::date
+             LEFT JOIN submissions s ON s.created_at::date = d::date AND NOT s.checkout_pending
             GROUP BY d ORDER BY d`),
-    query(`SELECT c AS category, count(*)::int AS n FROM submissions, unnest(categories) c
+    query(`SELECT c AS category, count(*)::int AS n FROM submissions, unnest(categories) c WHERE NOT checkout_pending
             GROUP BY c ORDER BY n DESC LIMIT 6`),
     query(`SELECT count(*)::int AS n FROM contact_messages WHERE NOT handled`),
   ]);
@@ -89,6 +90,10 @@ function listFilters(q) {
     params.push(q.status);
     where.push(`status = $${params.length}`);
   }
+  // Unfinished checkouts (author never paid online) aren't real entries:
+  // only shown when asked for.
+  if (q.payment === 'unfinished') where.push('checkout_pending');
+  else where.push('NOT checkout_pending');
   if (q.payment && PAYMENT_STATUSES.includes(q.payment)) {
     params.push(q.payment);
     where.push(`payment_status = $${params.length}`);
@@ -220,6 +225,7 @@ router.patch('/submissions/:id', async (req, res) => {
   if (body.paymentStatus && body.paymentStatus !== prev.payment_status) {
     set('payment_status', body.paymentStatus);
     if (body.paymentStatus === 'paid' && !prev.paid_at) sets.push('paid_at = now()');
+    if (body.paymentStatus === 'paid') sets.push('checkout_pending = false'); // paid by other means → a real entry
   }
   if (body.adminNotes !== undefined) set('admin_notes', body.adminNotes);
   const editable = {

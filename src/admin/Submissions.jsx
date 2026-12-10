@@ -56,6 +56,7 @@ export default function Submissions() {
         <select value={filters.payment || ''} onChange={(e) => update({ payment: e.target.value, page: '' })} className={select}>
           <option value="">All payments</option>
           {Object.entries(PAYMENT_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+          <option value="unfinished">Unfinished checkout (never paid)</option>
         </select>
         <select value={filters.cycle || ''} onChange={(e) => update({ cycle: e.target.value, page: '' })} className={select}>
           <option value="">All cycles</option>
