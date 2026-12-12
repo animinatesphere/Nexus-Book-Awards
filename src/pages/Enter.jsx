@@ -386,7 +386,7 @@ export default function Enter() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
                       { value: 'NG', title: 'Nigeria', note: `${formatMoney(pricing.ngn.perEntry, 'NGN')} per category · pay with Paystack (card, bank transfer, USSD)` },
-                      { value: 'INTL', title: 'Outside Nigeria', note: `${formatMoney(pricing.usd.perEntry, 'USD')} per category · pay in US dollars` },
+                      { value: 'INTL', title: 'Outside Nigeria', note: `${formatMoney(pricing.usd.perEntry, 'USD')} per category · pay in US dollars${pricing.usd.online ? ' by card' : ''}` },
                     ].map((o) => (
                       <label
                         key={o.value}
@@ -855,7 +855,7 @@ export default function Enter() {
                   className="w-full py-4 rounded-lg bg-[#C59B27] hover:bg-[#9E7918] text-[#0B1C2D] hover:text-white font-bold uppercase tracking-wider text-sm transition-colors shadow-lg flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-wait"
                 >
                   {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <CreditCard className="w-5 h-5" />}
-                  {submitting ? 'Submitting your entry…' : `Submit Entry & Pay ${totalFee}${payInNaira ? ' with Paystack' : ''}`}
+                  {submitting ? 'Submitting your entry…' : `Submit Entry & Pay ${totalFee}${payInNaira ? ' with Paystack' : pricing.usd.online ? ' by Card' : ''}`}
                 </button>
               </div>
             </form>

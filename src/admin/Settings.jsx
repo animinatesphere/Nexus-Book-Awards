@@ -56,9 +56,9 @@ export default function Settings() {
     }
   };
 
-  const copyWebhook = () => {
-    navigator.clipboard?.writeText(payments.paystackWebhookUrl);
-    setCopied(true);
+  const copyWebhook = (url) => {
+    navigator.clipboard?.writeText(url);
+    setCopied(url);
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -139,8 +139,24 @@ export default function Settings() {
           <p className="text-xs text-gray-500 mb-2">Paste this in Paystack → Settings → API Keys &amp; Webhooks → Live Webhook URL, so payments are confirmed even if an author closes the page early.</p>
           <div className="flex items-center gap-2">
             <code className="flex-1 min-w-0 truncate text-xs bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">{payments.paystackWebhookUrl}</code>
-            <button type="button" onClick={copyWebhook} className={btn.ghost}>
-              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? 'Copied' : 'Copy'}
+            <button type="button" onClick={() => copyWebhook(payments.paystackWebhookUrl)} className={btn.ghost}>
+              {copied === payments.paystackWebhookUrl ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied === payments.paystackWebhookUrl ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        </div>
+        <div className="mt-5 pt-4 border-t border-gray-100">
+          <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Flutterwave webhook URL</p>
+          <p className="text-xs text-gray-500 mb-2">
+            Paste this in Flutterwave → Settings → Webhooks, and set a secret hash there. Save the same secret hash as
+            <code className="mx-1">FLW_WEBHOOK_HASH</code> in Vercel.{' '}
+            {payments.flutterwaveWebhookHash
+              ? <span className="text-emerald-700 font-semibold">Secret hash is set.</span>
+              : <span className="text-amber-700 font-semibold">Secret hash not set yet.</span>}
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 min-w-0 truncate text-xs bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">{payments.flutterwaveWebhookUrl}</code>
+            <button type="button" onClick={() => copyWebhook(payments.flutterwaveWebhookUrl)} className={btn.ghost}>
+              {copied === payments.flutterwaveWebhookUrl ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied === payments.flutterwaveWebhookUrl ? 'Copied' : 'Copy'}
             </button>
           </div>
         </div>

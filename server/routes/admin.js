@@ -301,6 +301,8 @@ router.get('/settings', async (_req, res) => {
       paystack: paystackEnabled(),
       flutterwave: flutterwaveEnabled(),
       paystackWebhookUrl: `${config.appUrl}/api/payments/paystack/webhook`,
+      flutterwaveWebhookUrl: `${config.appUrl}/api/payments/webhook`,
+      flutterwaveWebhookHash: Boolean(process.env.FLW_WEBHOOK_HASH),
     },
   });
 });

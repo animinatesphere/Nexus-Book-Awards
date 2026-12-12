@@ -6,8 +6,16 @@
  * → Flutterwave redirects to /enter/complete?tx_ref=…&transaction_id=…
  * → we re-verify the transaction with Flutterwave's API (never trust the redirect alone).
  * The webhook does the same verification in case the author closes the tab early.
+ * Docs: https://developer.flutterwave.com/docs/flutterwave-standard-1
+ *
+ * Setup: Flutterwave dashboard → Settings → API Keys: copy the *secret* key into FLW_SECRET_KEY.
+ * Settings → Webhooks: URL https://<domain>/api/payments/webhook, and a secret hash you make up,
+ * also saved as FLW_WEBHOOK_HASH. USD collection must be enabled on the Flutterwave account.
  */
-const API = 'https://api.flutterwave.com/v3';
+import crypto from 'node:crypto';
+
+// FLW_API_BASE is only for automated tests (points at a fake Flutterwave).
+const API = process.env.FLW_API_BASE || 'https://api.flutterwave.com/v3';
 
 export const paymentsEnabled = () => Boolean(process.env.FLW_SECRET_KEY);
 
@@ -19,6 +27,7 @@ async function flw(path, options = {}) {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
+    signal: AbortSignal.timeout(15000),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || body.status !== 'success') {
@@ -35,9 +44,11 @@ export async function createCheckout({ submission, redirectUrl }) {
       amount: (submission.total_cents / 100).toFixed(2),
       currency: submission.currency,
       redirect_url: redirectUrl,
+      payment_options: 'card',
       customer: { email: submission.email, name: submission.author_name, phonenumber: submission.phone || undefined },
       customizations: {
         title: 'Nexus Book Awards',
+        logo: `${process.env.APP_URL || ''}/images/logo/logo-192.png`,
         description: `${submission.reference}: ${submission.categories.length} category entr${submission.categories.length === 1 ? 'y' : 'ies'}`,
       },
       meta: { reference: submission.reference },
@@ -55,4 +66,13 @@ export async function verifyTransaction(transactionId, submission) {
     tx.currency === submission.currency &&
     Math.round(Number(tx.amount) * 100) >= submission.total_cents;
   return ok ? tx : null;
+}
+
+/** Webhook check: Flutterwave sends the secret hash you chose in the verif-hash header. */
+export function validFlutterwaveHash(header) {
+  const expected = process.env.FLW_WEBHOOK_HASH;
+  if (!expected || !header) return false;
+  const a = Buffer.from(String(expected));
+  const b = Buffer.from(String(header));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }

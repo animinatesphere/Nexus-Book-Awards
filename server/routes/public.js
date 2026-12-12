@@ -8,7 +8,7 @@ import { config } from '../config.js';
 import { sendEmail } from '../email.js';
 import * as tpl from '../emailTemplates.js';
 import { rateLimit } from '../auth.js';
-import { paymentsEnabled, createCheckout, verifyTransaction } from '../payments.js';
+import { paymentsEnabled, createCheckout, verifyTransaction, validFlutterwaveHash } from '../payments.js';
 import { paystackEnabled, createPaystackCheckout, verifyPaystack, validPaystackSignature } from '../paystack.js';
 import { getPricing, nairaAvailable, checkoutFor } from '../pricing.js';
 import { toPublicBook, publicName, extractLinks, extractHandles, fileUrl, MEDALS } from '../publicProfile.js';
@@ -303,8 +303,7 @@ router.post('/payments/verify', async (req, res) => {
 });
 
 router.post('/payments/webhook', async (req, res) => {
-  const expected = process.env.FLW_WEBHOOK_HASH;
-  if (!expected || req.headers['verif-hash'] !== expected) return res.status(401).end();
+  if (!validFlutterwaveHash(req.headers['verif-hash'])) return res.status(401).end();
   const data = req.body?.data;
   if (data?.tx_ref && data?.id) {
     const s = await findByTxRef(data.tx_ref);
