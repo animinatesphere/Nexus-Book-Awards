@@ -359,8 +359,24 @@ router.get('/files/:id/download', async (req, res) => {
 /* ───────────── Messages & subscribers ───────────── */
 
 router.get('/messages', async (_req, res) => {
-  const { rows } = await query(`SELECT * FROM contact_messages ORDER BY handled, created_at DESC LIMIT 200`);
+  // entries = how many submissions came from the same email (paid or not, excluding unfinished checkouts).
+  const { rows } = await query(
+    `SELECT m.*, (SELECT count(*) FROM submissions s WHERE lower(s.email) = lower(m.email) AND NOT s.checkout_pending)::int AS entries
+       FROM contact_messages m ORDER BY m.handled, m.created_at DESC LIMIT 200`
+  );
   res.json({ items: rows });
+});
+
+router.get('/messages/:id', async (req, res) => {
+  const id = uuidParam(req.params.id);
+  const { rows } = await query(`SELECT * FROM contact_messages WHERE id = $1`, [id]);
+  if (!rows[0]) return res.status(404).json({ error: 'Message not found' });
+  const { rows: entries } = await query(
+    `SELECT id, reference, book_title, author_name, status, payment_status, total_cents, currency, created_at, checkout_pending
+       FROM submissions WHERE lower(email) = lower($1) ORDER BY created_at DESC LIMIT 50`,
+    [rows[0].email]
+  );
+  res.json({ message: rows[0], entries });
 });
 
 router.patch('/messages/:id', async (req, res) => {
