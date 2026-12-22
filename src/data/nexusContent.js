@@ -284,6 +284,7 @@ export const CATEGORY_GROUPS = [
       { num: 93, title: "Best Audiobook Narration – Juvenile/Young Adult" },
       { num: 94, title: "Best Audiobook Narration – Non-Fiction – Personal" },
       { num: 95, title: "Best Audiobook Narration – Non-Fiction Informational" },
+      { num: 96, title: "Best Indigenous Book" },
     ],
   },
 ];
