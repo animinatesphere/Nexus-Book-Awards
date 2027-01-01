@@ -182,3 +182,6 @@ CREATE TABLE IF NOT EXISTS judges (
   updated_at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS judges_order_idx ON judges (sort_order, created_at);
+-- Judge profile pages live at /judges/<slug> (made from the name when saved).
+ALTER TABLE judges ADD COLUMN IF NOT EXISTS slug text;
+CREATE UNIQUE INDEX IF NOT EXISTS judges_slug_idx ON judges (slug);

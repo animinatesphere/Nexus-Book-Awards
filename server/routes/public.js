@@ -578,6 +578,23 @@ router.get('/judges', async (_req, res) => {
   res.json({ items: rows.map(toPublicJudge) });
 });
 
+/* One judge's profile (by slug, or id for older links), plus the rest of the panel. */
+router.get('/judges/:slug', async (req, res) => {
+  const key = String(req.params.slug).slice(0, 120);
+  const byId = z.uuid().safeParse(key).success;
+  const { rows } = await query(
+    `SELECT ${JUDGE_COLUMNS} FROM judges WHERE is_published AND ${byId ? 'id = $1' : 'slug = $1'}`,
+    [key]
+  );
+  if (!rows[0]) return res.status(404).json({ error: 'Judge not found' });
+  const { rows: others } = await query(
+    `SELECT ${JUDGE_COLUMNS} FROM judges WHERE is_published AND id <> $1 ORDER BY sort_order, created_at LIMIT 8`,
+    [rows[0].id]
+  );
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=600');
+  res.json({ judge: toPublicJudge(rows[0]), others: others.map(toPublicJudge) });
+});
+
 router.get('/judges/:id/photo', async (req, res) => {
   if (!z.uuid().safeParse(req.params.id).success) return res.status(404).end();
   const { rows } = await query(`SELECT photo, photo_mime FROM judges WHERE id = $1 AND is_published AND photo IS NOT NULL`, [req.params.id]);
@@ -619,6 +636,8 @@ router.get('/sitemap-books.xml', async (_req, res) => {
     return `  <url><loc>${config.appUrl}/books/${r.book_slug}</loc><lastmod>${new Date(r.mod).toISOString().slice(0, 10)}</lastmod></url>`;
   });
   for (const [slug, mod] of authors) urls.push(`  <url><loc>${config.appUrl}/authors/${slug}</loc><lastmod>${new Date(mod).toISOString().slice(0, 10)}</lastmod></url>`);
+  const { rows: judges } = await query(`SELECT slug, updated_at FROM judges WHERE is_published AND slug IS NOT NULL`);
+  for (const j of judges) urls.push(`  <url><loc>${config.appUrl}/judges/${j.slug}</loc><lastmod>${new Date(j.updated_at).toISOString().slice(0, 10)}</lastmod></url>`);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   publicCache(res, 3600);
   res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);

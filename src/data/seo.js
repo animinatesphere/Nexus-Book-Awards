@@ -125,7 +125,7 @@ export function seoFor(pathname) {
   const page = PAGES[path];
   if (page) return { ...page, path };
   // Book and author pages set their own title once their data loads (see setPageMeta).
-  if (/^\/(books|authors)\/[^/]+$/.test(path)) {
+  if (/^\/(books|authors|judges)\/[^/]+$/.test(path)) {
     return { title: SITE_NAME, description: PAGES['/medalists'].description, path, dynamic: true };
   }
   return { ...NOT_FOUND, path };

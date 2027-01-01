@@ -175,7 +175,15 @@ export default function Judges() {
       ) : (
         <ul className="bg-white rounded-2xl border border-gray-200/80 shadow-sm divide-y divide-gray-100">
           {items.map((j, i) => (
-            <li key={j.id} className={`flex items-center gap-4 p-4 ${j.is_published ? '' : 'opacity-60'}`}>
+            <li
+              key={j.id}
+              onClick={(e) => {
+                if (e.target.closest('button,a')) return;
+                setEditing(j);
+                window.scrollTo?.({ top: 0, behavior: 'smooth' });
+              }}
+              className={`flex items-center gap-4 p-4 cursor-pointer hover:bg-[#FAF8F4] ${j.is_published ? '' : 'opacity-60'}`}
+            >
               <div className="flex flex-col">
                 <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="p-1 text-gray-400 hover:text-[#0B1C2D] disabled:opacity-20" aria-label={`Move ${j.name} up`}><ArrowUp className="w-4 h-4" /></button>
                 <button type="button" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="p-1 text-gray-400 hover:text-[#0B1C2D] disabled:opacity-20" aria-label={`Move ${j.name} down`}><ArrowDown className="w-4 h-4" /></button>
@@ -193,7 +201,10 @@ export default function Judges() {
               <span className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5 ${j.is_published ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
                 {j.is_published ? <><Eye className="w-3 h-3" /> Shown</> : <><EyeOff className="w-3 h-3" /> Hidden</>}
               </span>
-              <button type="button" onClick={() => setEditing(j)} className="p-2 text-gray-400 hover:text-[#0B1C2D]" aria-label={`Edit ${j.name}`}><Pencil className="w-4 h-4" /></button>
+              {j.is_published && (
+                <a href={`/judges/${j.slug || j.id}`} target="_blank" rel="noopener noreferrer" className="p-2 text-gray-400 hover:text-[#0B1C2D]" aria-label={`View ${j.name}'s profile on the website`}><ExternalLink className="w-4 h-4" /></a>
+              )}
+              <button type="button" onClick={() => { setEditing(j); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }} className="p-2 text-gray-400 hover:text-[#0B1C2D]" aria-label={`Edit ${j.name}`}><Pencil className="w-4 h-4" /></button>
               <button type="button" onClick={() => remove(j)} className="p-2 text-gray-400 hover:text-red-600" aria-label={`Delete ${j.name}`}><Trash2 className="w-4 h-4" /></button>
             </li>
           ))}

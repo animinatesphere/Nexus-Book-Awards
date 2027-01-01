@@ -10,7 +10,7 @@ import { normaliseSocials, SOCIAL_PLATFORMS } from '../socials.js';
 import { getPricing, savePricing } from '../pricing.js';
 import { paystackEnabled } from '../paystack.js';
 import { paymentsEnabled as flutterwaveEnabled } from '../payments.js';
-import { judgeSchema, decodePhoto, JUDGE_COLUMNS, toAdminJudge, sendPhoto } from '../judges.js';
+import { judgeSchema, decodePhoto, JUDGE_COLUMNS, toAdminJudge, sendPhoto, uniqueJudgeSlug } from '../judges.js';
 import { config } from '../config.js';
 
 const router = Router();
@@ -398,11 +398,11 @@ router.post('/judges', async (req, res) => {
   const d = judgeSchema.parse(req.body);
   const photo = d.photo ? decodePhoto(d.photo) : null;
   const { rows } = await query(
-    `INSERT INTO judges (name, role, bio, is_published, photo, photo_mime, photo_updated_at, sort_order)
+    `INSERT INTO judges (name, role, bio, is_published, photo, photo_mime, photo_updated_at, sort_order, slug)
      VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::bytea IS NULL THEN NULL ELSE now() END,
-             (SELECT coalesce(max(sort_order), 0) + 1 FROM judges))
+             (SELECT coalesce(max(sort_order), 0) + 1 FROM judges), $7)
      RETURNING ${JUDGE_COLUMNS}`,
-    [d.name, d.role || null, d.bio, d.isPublished, photo?.buf || null, photo?.mime || null]
+    [d.name, d.role || null, d.bio, d.isPublished, photo?.buf || null, photo?.mime || null, await uniqueJudgeSlug(query, d.name)]
   );
   res.status(201).json({ judge: toAdminJudge(rows[0]) });
 });
@@ -410,16 +410,20 @@ router.post('/judges', async (req, res) => {
 router.put('/judges/:id', async (req, res) => {
   const id = uuidParam(req.params.id);
   const d = judgeSchema.parse(req.body);
-  const params = [id, d.name, d.role || null, d.bio, d.isPublished];
+  // The profile link follows the name (set when the name changes, or if it was never set).
+  const { rows: cur } = await query(`SELECT name, slug FROM judges WHERE id = $1`, [id]);
+  if (!cur[0]) return res.status(404).json({ error: 'Judge not found' });
+  const slug = cur[0].slug && cur[0].name === d.name ? cur[0].slug : await uniqueJudgeSlug(query, d.name, id);
+  const params = [id, d.name, d.role || null, d.bio, d.isPublished, slug];
   let photoSql = '';
   if (d.photo === null) photoSql = ', photo = NULL, photo_mime = NULL, photo_updated_at = NULL';
   else if (d.photo) {
     const p = decodePhoto(d.photo);
     params.push(p.buf, p.mime);
-    photoSql = ', photo = $6, photo_mime = $7, photo_updated_at = now()';
+    photoSql = ', photo = $7, photo_mime = $8, photo_updated_at = now()';
   }
   const { rows } = await query(
-    `UPDATE judges SET name = $2, role = $3, bio = $4, is_published = $5, updated_at = now()${photoSql}
+    `UPDATE judges SET name = $2, role = $3, bio = $4, is_published = $5, slug = $6, updated_at = now()${photoSql}
       WHERE id = $1 RETURNING ${JUDGE_COLUMNS}`,
     params
   );
