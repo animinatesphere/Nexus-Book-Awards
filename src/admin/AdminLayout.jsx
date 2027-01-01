@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, Link } from 'react-router-dom';
-import { LayoutDashboard, BookOpen, MessageSquare, Users, Mail, Settings as SettingsIcon, LogOut, Menu, X, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, BookOpen, MessageSquare, Users, Mail, Settings as SettingsIcon, LogOut, Menu, X, ExternalLink, Gavel } from 'lucide-react';
 import { useAdminAuth } from './AdminAuth';
 import { Spinner } from './ui';
 
@@ -8,6 +8,7 @@ const NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/admin/submissions', label: 'Submissions', icon: BookOpen },
   { to: '/admin/messages', label: 'Messages', icon: MessageSquare },
+  { to: '/admin/judges', label: 'Judges', icon: Gavel },
   { to: '/admin/subscribers', label: 'Subscribers', icon: Users },
   { to: '/admin/emails', label: 'Email log', icon: Mail },
   { to: '/admin/settings', label: 'Settings & prices', icon: SettingsIcon },

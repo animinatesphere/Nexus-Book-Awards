@@ -9,6 +9,7 @@ import SubmissionDetail from './SubmissionDetail';
 import Messages from './Messages';
 import MessageDetail from './MessageDetail';
 import Subscribers from './Subscribers';
+import Judges from './Judges';
 import EmailLog from './EmailLog';
 import Settings from './Settings';
 
@@ -23,6 +24,7 @@ export default function AdminApp() {
           <Route path="submissions/:id" element={<SubmissionDetail />} />
           <Route path="messages" element={<Messages />} />
           <Route path="messages/:id" element={<MessageDetail />} />
+          <Route path="judges" element={<Judges />} />
           <Route path="subscribers" element={<Subscribers />} />
           <Route path="emails" element={<EmailLog />} />
           <Route path="settings" element={<Settings />} />

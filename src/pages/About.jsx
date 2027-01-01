@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { MODUS_OPERANDI_BENEFITS, SITE_INFO } from '../data/nexusContent';
+import JudgesGrid from '../components/JudgesGrid';
 import PageHero from '../components/PageHero';
 import { Reveal, Photo, CountUp } from '../components/Motion';
 import { IMAGES } from '../data/images';
@@ -241,6 +242,17 @@ export default function About() {
             </div>
           </div>
         </Reveal>
+
+        {/* Judges added in Admin → Judges (hidden until at least one exists) */}
+        <JudgesGrid limit={4}>
+          {(all) => (
+            <div className="mt-8 text-center">
+              <Link to="/judges" className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-[#9E7918] hover:text-[#0B1C2D]">
+                {all.length > 4 ? `Meet all ${all.length} judges` : 'Meet the judges'} <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          )}
+        </JudgesGrid>
       </section>
     </div>
   );

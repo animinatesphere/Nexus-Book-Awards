@@ -9,6 +9,7 @@ import Guidelines from './pages/Guidelines';
 import Enter from './pages/Enter';
 import EnterComplete from './pages/EnterComplete';
 import Medalists from './pages/Medalists';
+import Judges from './pages/Judges';
 import Contact from './pages/Contact';
 import BookPage from './pages/BookPage';
 import AuthorPage from './pages/AuthorPage';
@@ -51,6 +52,7 @@ function PublicSite() {
           <Route path="/enter" element={<Enter />} />
           <Route path="/enter/complete" element={<EnterComplete />} />
           <Route path="/medalists" element={<Medalists />} />
+          <Route path="/judges" element={<Judges />} />
           <Route path="/books/:slug" element={<BookPage />} />
           <Route path="/authors/:slug" element={<AuthorPage />} />
           <Route path="/contact" element={<Contact />} />

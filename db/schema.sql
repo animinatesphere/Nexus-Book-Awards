@@ -165,3 +165,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS newsletter_unsubscribe_token_idx ON newsletter
 -- Entries paying online (Paystack / Flutterwave) stay "unfinished" until paid:
 -- hidden from the admin list and totals, and no confirmation emails go out.
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS checkout_pending boolean NOT NULL DEFAULT false;
+
+-- Judges shown on /judges and the About page, managed in Admin → Judges.
+-- The photo is stored here (resized in the browser to ~800px, so usually under 200 KB).
+CREATE TABLE IF NOT EXISTS judges (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name             text NOT NULL,
+  role             text,
+  bio              text NOT NULL DEFAULT '',
+  photo            bytea,
+  photo_mime       text,
+  photo_updated_at timestamptz,
+  sort_order       int NOT NULL DEFAULT 0,
+  is_published     boolean NOT NULL DEFAULT true,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS judges_order_idx ON judges (sort_order, created_at);

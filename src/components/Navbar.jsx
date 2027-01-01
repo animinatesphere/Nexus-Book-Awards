@@ -102,6 +102,12 @@ export default function Navbar() {
                     Our Mission & Judges
                   </Link>
                   <Link
+                    to="/judges"
+                    className="block px-4 py-2.5 text-gray-700 hover:bg-[#FAF8F4] hover:text-[#0B1C2D] font-medium"
+                  >
+                    Meet the Judges
+                  </Link>
+                  <Link
                     to="/about#modus-operandi"
                     className="block px-4 py-2.5 text-gray-700 hover:bg-[#FAF8F4] hover:text-[#0B1C2D] font-medium"
                   >
@@ -159,6 +165,7 @@ export default function Navbar() {
               { to: '/guidelines', label: 'Submission Guidelines' },
               { to: '/medalists', label: 'Medalists & Showcase' },
               { to: '/about', label: 'About Us & Modus Operandi' },
+              { to: '/judges', label: 'Meet the Judges' },
               { to: '/contact', label: 'Contact Us' },
             ].map((item) => (
               <NavLink

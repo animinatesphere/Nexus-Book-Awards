@@ -61,6 +61,13 @@ export const PAGES = {
     jsonLd: [organization, breadcrumb('About Us', '/about')],
     priority: '0.8',
   },
+  '/judges': {
+    title: 'Meet the Judges | Nexus Book Awards',
+    description:
+      'Meet the Nexus Book Awards judging panel: authors, editors, librarians, educators and book reviewers who read and assess every entry.',
+    jsonLd: [organization, breadcrumb('Judges', '/judges')],
+    priority: '0.7',
+  },
   '/categories': {
     title: '95+ Book Award Categories | Fiction, Non-Fiction & More | Nexus',
     description:

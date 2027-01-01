@@ -10,6 +10,7 @@ import { normaliseSocials, SOCIAL_PLATFORMS } from '../socials.js';
 import { getPricing, savePricing } from '../pricing.js';
 import { paystackEnabled } from '../paystack.js';
 import { paymentsEnabled as flutterwaveEnabled } from '../payments.js';
+import { judgeSchema, decodePhoto, JUDGE_COLUMNS, toAdminJudge, sendPhoto } from '../judges.js';
 import { config } from '../config.js';
 
 const router = Router();
@@ -384,6 +385,70 @@ router.patch('/messages/:id', async (req, res) => {
   const { handled } = z.object({ handled: z.boolean() }).parse(req.body);
   await query(`UPDATE contact_messages SET handled = $2 WHERE id = $1`, [id, handled]);
   res.json({ ok: true });
+});
+
+/* ───────────── Judges ───────────── */
+
+router.get('/judges', async (_req, res) => {
+  const { rows } = await query(`SELECT ${JUDGE_COLUMNS} FROM judges ORDER BY sort_order, created_at`);
+  res.json({ items: rows.map(toAdminJudge) });
+});
+
+router.post('/judges', async (req, res) => {
+  const d = judgeSchema.parse(req.body);
+  const photo = d.photo ? decodePhoto(d.photo) : null;
+  const { rows } = await query(
+    `INSERT INTO judges (name, role, bio, is_published, photo, photo_mime, photo_updated_at, sort_order)
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::bytea IS NULL THEN NULL ELSE now() END,
+             (SELECT coalesce(max(sort_order), 0) + 1 FROM judges))
+     RETURNING ${JUDGE_COLUMNS}`,
+    [d.name, d.role || null, d.bio, d.isPublished, photo?.buf || null, photo?.mime || null]
+  );
+  res.status(201).json({ judge: toAdminJudge(rows[0]) });
+});
+
+router.put('/judges/:id', async (req, res) => {
+  const id = uuidParam(req.params.id);
+  const d = judgeSchema.parse(req.body);
+  const params = [id, d.name, d.role || null, d.bio, d.isPublished];
+  let photoSql = '';
+  if (d.photo === null) photoSql = ', photo = NULL, photo_mime = NULL, photo_updated_at = NULL';
+  else if (d.photo) {
+    const p = decodePhoto(d.photo);
+    params.push(p.buf, p.mime);
+    photoSql = ', photo = $6, photo_mime = $7, photo_updated_at = now()';
+  }
+  const { rows } = await query(
+    `UPDATE judges SET name = $2, role = $3, bio = $4, is_published = $5, updated_at = now()${photoSql}
+      WHERE id = $1 RETURNING ${JUDGE_COLUMNS}`,
+    params
+  );
+  if (!rows[0]) return res.status(404).json({ error: 'Judge not found' });
+  res.json({ judge: toAdminJudge(rows[0]) });
+});
+
+/* Body: { ids: [...] } in the new display order. */
+router.post('/judges/reorder', async (req, res) => {
+  const { ids } = z.object({ ids: z.array(z.uuid()).max(500) }).parse(req.body);
+  await query(
+    `UPDATE judges j SET sort_order = o.pos FROM unnest($1::uuid[]) WITH ORDINALITY AS o(id, pos) WHERE j.id = o.id`,
+    [ids]
+  );
+  res.json({ ok: true });
+});
+
+router.delete('/judges/:id', async (req, res) => {
+  const id = uuidParam(req.params.id);
+  await query(`DELETE FROM judges WHERE id = $1`, [id]);
+  res.json({ ok: true });
+});
+
+/* Photo preview in admin (works for hidden judges too). */
+router.get('/judges/:id/photo', async (req, res) => {
+  const id = uuidParam(req.params.id);
+  const { rows } = await query(`SELECT photo, photo_mime FROM judges WHERE id = $1 AND photo IS NOT NULL`, [id]);
+  if (!rows[0]) return res.status(404).end();
+  sendPhoto(res, rows[0], 'private, max-age=3600');
 });
 
 router.delete('/subscribers/:id', async (req, res) => {

@@ -13,6 +13,7 @@ import { paystackEnabled, createPaystackCheckout, verifyPaystack, validPaystackS
 import { getPricing, nairaAvailable, checkoutFor } from '../pricing.js';
 import { toPublicBook, publicName, extractLinks, extractHandles, fileUrl, MEDALS } from '../publicProfile.js';
 import { normaliseSocials, socialList, SOCIAL_PLATFORMS } from '../socials.js';
+import { JUDGE_COLUMNS, toPublicJudge, sendPhoto } from '../judges.js';
 
 const router = Router();
 
@@ -568,6 +569,21 @@ router.get('/authors/:slug', async (req, res) => {
   if (!author) return res.status(404).json({ error: 'Author not found' });
   publicCache(res);
   res.json({ author });
+});
+
+/* Judges shown on the website (hidden ones are left out). */
+router.get('/judges', async (_req, res) => {
+  const { rows } = await query(`SELECT ${JUDGE_COLUMNS} FROM judges WHERE is_published ORDER BY sort_order, created_at`);
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=600');
+  res.json({ items: rows.map(toPublicJudge) });
+});
+
+router.get('/judges/:id/photo', async (req, res) => {
+  if (!z.uuid().safeParse(req.params.id).success) return res.status(404).end();
+  const { rows } = await query(`SELECT photo, photo_mime FROM judges WHERE id = $1 AND is_published AND photo IS NOT NULL`, [req.params.id]);
+  if (!rows[0]) return res.status(404).end();
+  // The URL carries ?v=<last change>, so it can be cached for a long time.
+  sendPhoto(res, rows[0], 'public, max-age=31536000, immutable');
 });
 
 /* Covers and author photos of published entries only. Book files are never public. */
